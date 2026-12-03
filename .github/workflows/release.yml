@@ -325,8 +325,19 @@ jobs:
           go-version-file: ${{ env.GUI_DIR }}/go.mod
           check-latest: true
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+        shell: bash
         working-directory: ${{ env.GUI_DIR }}
+        run: |
+          export GOPROXY="https://goproxy.cn,https://proxy.golang.org,direct"
+          for attempt in 1 2 3 4; do
+            if go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}; then
+              exit 0
+            fi
+            echo "Wails CLI install failed (attempt ${attempt}/4); retrying..."
+            sleep 15
+          done
+          echo "Wails CLI install failed after 4 attempts" >&2
+          exit 1
       - name: Build and package (Windows)
         shell: pwsh
         working-directory: ${{ env.GUI_DIR }}
@@ -387,8 +398,19 @@ jobs:
           go-version-file: ${{ env.GUI_DIR }}/go.mod
           check-latest: true
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+        shell: bash
         working-directory: ${{ env.GUI_DIR }}
+        run: |
+          export GOPROXY="https://goproxy.cn,https://proxy.golang.org,direct"
+          for attempt in 1 2 3 4; do
+            if go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}; then
+              exit 0
+            fi
+            echo "Wails CLI install failed (attempt ${attempt}/4); retrying..."
+            sleep 15
+          done
+          echo "Wails CLI install failed after 4 attempts" >&2
+          exit 1
       - name: Build and package (macOS)
         shell: bash
         working-directory: ${{ env.GUI_DIR }}
@@ -446,8 +468,19 @@ jobs:
           go-version-file: ${{ env.GUI_DIR }}/go.mod
           check-latest: true
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+        shell: bash
         working-directory: ${{ env.GUI_DIR }}
+        run: |
+          export GOPROXY="https://goproxy.cn,https://proxy.golang.org,direct"
+          for attempt in 1 2 3 4; do
+            if go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}; then
+              exit 0
+            fi
+            echo "Wails CLI install failed (attempt ${attempt}/4); retrying..."
+            sleep 15
+          done
+          echo "Wails CLI install failed after 4 attempts" >&2
+          exit 1
       - name: Download GUI Go dependencies
         working-directory: ${{ env.GUI_DIR }}
         run: |
