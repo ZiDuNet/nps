@@ -97,6 +97,13 @@
         if (!match) return raw;
         return match[2] + '-' + match[3] + ' ' + match[4] + ':' + match[5];
     }
+    function clientFullTime(value) {
+        var raw = String(value || '').trim();
+        if (!raw) return '';
+        var match = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+        if (!match) return raw;
+        return match[1] + '-' + match[2] + '-' + match[3] + ' ' + match[4] + ':' + match[5];
+    }
     var clientListCompact = !clientListCardView && window.matchMedia && window.matchMedia('(min-width: 992px) and (max-width: 1599px)').matches;
 
     function clientUnlimitedText() {
@@ -470,6 +477,7 @@
                 title: '<span langtag="word-version"></span>',//标题
                 halign: 'center',
                 class: 'client-list__version',
+                width: '78px',
                 visible: true,
                 formatter: function (value, row) {
                     var display = npsEscapeHtml(value || '-');
@@ -480,7 +488,7 @@
                         + ' data-title-zh="检查更新" data-title-en="Check for updates"'
                         + ' aria-label="' + (npsIsEnglish() ? 'Check for updates' : '检查更新') + '"'
                         + ' data-aria-label-zh="检查更新" data-aria-label-en="Check for updates">'
-                        + display + '<i class="fa fa-chevron-down" aria-hidden="true"></i></button>';
+                        + display + '<i class="fa fa-refresh" aria-hidden="true"></i></button>';
                     {{end}}
                     return display;
                 }
@@ -573,11 +581,12 @@
                 title: '<span data-i18n-zh="添加时间" data-i18n-en="Created">添加时间</span>',
                 halign: 'center',
                 class: 'client-list__create-time',
+                width: '132px',
                 visible: !clientListCompact,
                 formatter: function (value) {
                     var raw = String(value || '').trim();
                     if (!raw) return '-';
-                    return '<span title="' + npsEscapeHtml(raw) + '">' + npsEscapeHtml(clientShortTime(raw)) + '</span>';
+                    return '<span title="' + npsEscapeHtml(raw) + '">' + npsEscapeHtml(clientFullTime(raw)) + '</span>';
                 }
             },
             {

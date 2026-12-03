@@ -2,8 +2,8 @@
 <manifest
         xmlns:android="http://schemas.android.com/apk/res/android"
         package="org.nps.client"
-        android:versionCode="58"
-        android:versionName="1.1.58">
+        android:versionCode="59"
+        android:versionName="1.1.59">
 
     <application android:label="Npc" android:debuggable="true">
         <activity android:name="org.golang.app.GoNativeActivity"

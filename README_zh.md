@@ -1,4 +1,4 @@
-﻿# NPS <sub>v1.1.58</sub>
+﻿# NPS <sub>v1.1.59</sub>
 
 [![](https://img.shields.io/github/v/release/ZiDuNet/nps.svg)](https://github.com/ZiDuNet/nps/releases)
 [![](https://img.shields.io/github/stars/ZiDuNet/nps.svg)](https://github.com/ZiDuNet/nps/stargazers)
@@ -219,6 +219,7 @@ docker-compose up -d
 
 ### 近期更新
 
+- **v1.1.59** (2026-12-04) - 文件访问版本的界面与文档修复：文件访问列表页的说明横幅改为独立一行，不再挤压表格，`alert-info` 跟随主题配色，暗色模式下文字可读；客户端列表「添加时间」显示完整年月日时分，列宽收窄到内容宽度；版本标签改为轻量文本，检查更新图标仅在悬浮时显示。文档明确文件访问的访问认证与权限保存在服务端 SQLite 的隧道记录中并随 `FILE_TASKS` 下发，`npc.conf` 的 `auth` / `allow_*` 只用于纯客户端侧发布。Bridge、NPC 协议、`/api/v1`、MCP、CLI、Skill 与 SQLite schema 均不变。详见[升级说明](docs/upgrade-1.1.59.md)。
 - **v1.1.58** (2026-12-04) - 重做文件访问：可以直接在 Web 面板发布客户端目录，通过新增控制消息 `FILE_TASKS` 下发，NPC 即时启动、重启或停止监听（需开启配置下发且 NPC ≥ 1.1.58，旧客户端继续使用 `npc.conf`）。自带浏览页新增面包屑、排序、搜索、大小与修改时间列和单目录 5000 项上限，并支持可选 Basic 认证与按目录配置查看/上传/删除/重命名权限（默认只读）。写操作要求页面签发的 CSRF 令牌，路径统一规范化并限制在根目录内，拒绝越界、反斜杠、空字节和指向根目录外的符号链接。另新增客户端批量删除、客户端添加时间与离线时间、用户注册时间列，以及自动部署客户端的 `🔴` 前缀命名。Bridge、既有 NPC 消息、`/api/v1` 字段和 SQLite schema 均兼容。详见[升级说明](docs/upgrade-1.1.58.md)。
 - **v1.1.57** (2026-12-03) - 「接入与安全」新增「批量部署」：生成部署码后，在任意 Linux 主机执行一条 `curl -fsSL https://<面板>/deploy/<code>.sh | sudo bash` 即可自动创建客户端、按机器架构下载 NPC 并安装为系统服务。下载失败自动回退国内镜像，服务管理按 systemd → OpenRC → procd → sysv/nohup 降级，服务名 `npc-<客户端ID>` 支持同机多 VKey。部署码支持有效期、使用次数上限和立即吊销，库中只保存 SHA-256 摘要并为账号本人保留 AES-GCM 密文，受全局开关约束。Bridge、NPC 协议、`/api/v1`、MCP、CLI、Skill 与 SQLite schema 不变。详见[升级说明](docs/upgrade-1.1.57.md)。
 - **v1.1.56** (2026-11-26) - 面板新增一键升级服务端：点击顶栏版本徽标打开「版本与升级」弹窗，显示当前/最新版本，管理员可直接升级。服务端下载官方 Release、校验 SHA-256、替换程序后原地重启，PID 不变，systemd 与 Docker 都不需要额外重启策略。Windows、临时构建、目录不可写会明确拒绝并说明原因；Docker 会提示镜像本身不变。Bridge、NPC 协议、`/api/v1` 字段和 SQLite schema 不变。详见[升级说明](docs/upgrade-1.1.56.md)。

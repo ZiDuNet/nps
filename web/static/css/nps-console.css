@@ -531,6 +531,7 @@ body.nps-bootstrap .badge-success, body.nps-bootstrap .label-success { color: va
 body.nps-bootstrap .badge-warning, body.nps-bootstrap .label-warning { color: var(--nps-warning) !important; background: var(--nps-warning-soft) !important; }
 body.nps-bootstrap .badge-danger, body.nps-bootstrap .label-danger { color: var(--nps-danger) !important; background: var(--nps-danger-soft) !important; }
 body.nps-bootstrap .alert { border-radius: 6px; box-shadow: none; }
+body.nps-bootstrap .alert-info { color: var(--nps-primary); background: var(--nps-primary-soft); border-color: transparent; }
 body.nps-bootstrap .alert-success { color: var(--nps-success); background: var(--nps-success-soft); border-color: transparent; }
 body.nps-bootstrap .alert-warning { color: var(--nps-warning); background: var(--nps-warning-soft); border-color: transparent; }
 body.nps-bootstrap .alert-danger { color: var(--nps-danger); background: var(--nps-danger-soft); border-color: transparent; }
@@ -5644,19 +5645,31 @@ body.nps-bootstrap .management-page--client .client-connection-protocol {
     text-overflow: ellipsis;
 }
 body.nps-bootstrap .management-page--client .client-version-pill {
-    min-height: 22px;
-    padding: 2px 6px;
-    color: var(--nps-ink);
-    background: var(--nps-surface);
-    border-color: var(--nps-line);
+    gap: 4px;
+    min-height: 20px;
+    padding: 1px 5px;
+    color: var(--nps-muted);
+    background: transparent;
+    border-color: transparent;
+    border-radius: 4px;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+body.nps-bootstrap .management-page--client .client-version-pill i {
+    font-size: 8px;
+    opacity: 0;
+    transition: opacity .15s ease;
 }
 body.nps-bootstrap .management-page--client .client-version-pill:hover,
 body.nps-bootstrap .management-page--client .client-version-pill:focus-visible {
     color: var(--nps-primary);
     background: var(--nps-primary-soft);
-    border-color: var(--nps-primary);
+    border-color: var(--nps-line);
+}
+body.nps-bootstrap .management-page--client .client-version-pill:hover i,
+body.nps-bootstrap .management-page--client .client-version-pill:focus-visible i {
+    opacity: .75;
 }
 body.nps-bootstrap .management-page--client .client-list__option .btn-warning {
     color: var(--nps-warning) !important;
@@ -6638,10 +6651,23 @@ body.nps-bootstrap .host-endpoint.tunnel-access-action:focus-visible {
 
     body.nps-bootstrap.nps-table-viewport .management-page-column {
         display: flex;
+        flex-direction: column;
         height: 100%;
         min-height: 0;
-        align-items: flex-start;
+        align-items: stretch;
         overflow: hidden;
+    }
+
+    /* A page-level note is a second flex child above the table card. Keep it
+       in normal flow so the card still fills the remaining viewport height. */
+    body.nps-bootstrap.nps-table-viewport .management-page-column > .alert {
+        flex: 0 0 auto;
+        width: 100%;
+        margin: 0 0 12px;
+    }
+
+    body.nps-bootstrap.nps-table-viewport .management-page-column > .management-table-card {
+        flex: 1 1 auto;
     }
 
     body.nps-bootstrap.nps-table-viewport .management-table-card,

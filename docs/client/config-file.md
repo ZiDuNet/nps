@@ -179,6 +179,9 @@ HTTP/SOCKS5 默认使用 `[common]` 的 `basic_username` 和 `basic_password`。
 
 文件目录也可以完全由 Web 面板下发，无需在 `npc.conf` 写 `[file]` 段：客户端需开启「允许客户端配置下发（配置文件 / 面板）」，且 NPC 版本不低于 1.1.58。两条路径可以共存，同一端口同时出现时以面板下发的配置为准，并在 NPC 日志中给出提示。
 
+`auth` 与 `allow_*` 只属于 NPC 本地配置文件。面板新增的文件目录会把同样的设置
+保存在服务端 SQLite 的隧道记录中并随任务下发，不需要重复写入 `npc.conf`。
+
 ## Secret 与 P2P
 
 ~~~ini
