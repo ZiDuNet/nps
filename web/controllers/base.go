@@ -157,11 +157,14 @@ func (s *BaseController) Prepare() {
 			}
 		}
 	}
-	if !s.apiRequestOnly && !apiAuthorized && !s.userAPIAuthorized && sessionBool(s.GetSession("auth")) &&
-		!browserSessionSecurityValid(&s.Controller, s.Ctx, time.Now()) {
-		clearAuthenticationSession(s.DelSession)
-		clearRememberLoginCookie(s.Ctx.Request, s.Ctx.ResponseWriter)
-		authorizedRequest = false
+	if !s.apiRequestOnly && !apiAuthorized && !s.userAPIAuthorized && sessionBool(s.GetSession("auth")) {
+		if valid, definitive := browserSessionSecurityValid(&s.Controller, s.Ctx, time.Now()); !valid {
+			clearAuthenticationSession(s.DelSession)
+			if definitive {
+				clearRememberLoginCookie(s.Ctx.Request, s.Ctx.ResponseWriter)
+			}
+			authorizedRequest = false
+		}
 	}
 	if !authorizedRequest {
 		// A redirect does not stop Beego from invoking the action by itself, so

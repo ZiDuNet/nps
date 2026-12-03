@@ -1,6 +1,9 @@
 package controllers
 
 import (
+	"errors"
+	"os"
+
 	"ehang.io/nps/web/audit"
 	"net/http"
 	"net/http/httptest"
@@ -79,6 +82,101 @@ func TestRememberLoginCookieAttributesAndPath(t *testing.T) {
 	if cookie.Path != "/nps" || !cookie.HttpOnly || !cookie.Secure ||
 		cookie.SameSite != http.SameSiteLaxMode || cookie.MaxAge != int(rememberLoginDuration.Seconds()) {
 		t.Fatalf("remember cookie attributes = %#v", cookie)
+	}
+}
+
+func TestRememberLoginCookiePathHandlesAbsoluteBaseURL(t *testing.T) {
+	previousBase := beego.AppConfig.String("web_base_url")
+	t.Cleanup(func() { _ = beego.AppConfig.Set("web_base_url", previousBase) })
+
+	cases := []struct {
+		base    string
+		request string
+		want    string
+	}{
+		// Absolute URLs used to become "/https://panel.example.com", a path no
+		// browser request can ever match, silently disabling remember-me.
+		{"https://panel.example.com", "http://panel.example.com/index/index", "/"},
+		{"https://panel.example.com/", "http://panel.example.com/index/index", "/"},
+		{"https://panel.example.com/nps", "http://panel.example.com/nps/index/index", "/nps"},
+		{"", "http://panel.example.com/index/index", "/"},
+		{"/nps", "http://panel.example.com/nps/login/index", "/nps"},
+		// A prefix that does not cover the current request would make the
+		// browser drop the cookie, so fall back to the whole host.
+		{"/nps", "http://panel.example.com/index/index", "/"},
+	}
+	for _, tc := range cases {
+		_ = beego.AppConfig.Set("web_base_url", tc.base)
+		request := httptest.NewRequest(http.MethodGet, tc.request, nil)
+		if got := rememberLoginCookiePath(request); got != tc.want {
+			t.Fatalf("web_base_url=%q request=%q path=%q, want %q", tc.base, tc.request, got, tc.want)
+		}
+	}
+}
+
+func TestWebSessionRegistryResolvesConfiguredPathLazily(t *testing.T) {
+	resolved := ""
+	registry := newWebSessionRegistry(func() string { return resolved })
+	if registry.path != "" {
+		t.Fatal("registry resolved its path before the configuration was ready")
+	}
+	resolved = filepath.Join(t.TempDir(), "web_sessions.json")
+	now := time.Unix(1_800_000_000, 0)
+	if err := registry.Register(webSessionDeviceRecord{
+		ID: "device-lazy", Principal: "admin", CreatedAt: now.Unix(), LastSeenAt: now.Unix(),
+		ExpiresAt: now.Add(time.Hour).Unix(),
+	}); err != nil {
+		t.Fatalf("register device: %v", err)
+	}
+	if _, err := os.Stat(resolved); err != nil {
+		t.Fatalf("registry did not use the late-resolved path: %v", err)
+	}
+}
+
+func TestRememberLoginRegistryFailureKeepsCookie(t *testing.T) {
+	previousAudit := beego.AppConfig.String("audit_log_path")
+	previousKeyPath := beego.AppConfig.String("instance_key_file")
+	t.Cleanup(func() {
+		_ = beego.AppConfig.Set("audit_log_path", previousAudit)
+		_ = beego.AppConfig.Set("instance_key_file", previousKeyPath)
+		audit.Configure("")
+	})
+	_ = beego.AppConfig.Set("audit_log_path", filepath.Join(t.TempDir(), "audit.log"))
+	_ = beego.AppConfig.Set("instance_key_file", filepath.Join(t.TempDir(), "instance.key"))
+
+	previousRegistry := rememberLoginDevices
+	// A directory cannot be read as a JSON registry, which simulates a
+	// transient or misconfigured store rather than a forged token.
+	rememberLoginDevices = newWebSessionRegistry(func() string { return t.TempDir() })
+	t.Cleanup(func() { rememberLoginDevices = previousRegistry })
+
+	key, err := rememberLoginKey()
+	if err != nil {
+		t.Fatalf("load remember login key: %v", err)
+	}
+	now := time.Unix(1_800_000_000, 0)
+	claims := rememberLoginClaims{Principal: sessionPrincipalUser, Username: "root", DeviceID: "device-a"}
+	claims.Fingerprint = rememberLoginFingerprint(key, claims, "password\x00")
+	token, err := encodeRememberLoginToken(key, claims, now)
+	if err != nil {
+		t.Fatalf("encode token: %v", err)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "http://example.test/index/index", nil)
+	request.AddCookie(&http.Cookie{Name: rememberLoginCookieName, Value: token})
+	recorder := httptest.NewRecorder()
+	ctx := beecontext.NewContext()
+	ctx.Reset(recorder, request)
+	controller := &beego.Controller{CruSession: &clientPermissionSession{values: map[interface{}]interface{}{}}}
+
+	restored, err := restoreRememberLogin(controller, ctx, now.Add(time.Minute))
+	if restored || !errors.Is(err, errRememberLoginUnavailable) {
+		t.Fatalf("restore with unavailable registry = %v, %v", restored, err)
+	}
+	for _, cookie := range recorder.Result().Cookies() {
+		if cookie.Name == rememberLoginCookieName && cookie.MaxAge < 0 {
+			t.Fatal("an unavailable registry deleted the remember-me cookie")
+		}
 	}
 }
 

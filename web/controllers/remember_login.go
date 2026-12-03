@@ -32,7 +32,14 @@ const (
 	sessionSecurityEpochKey = "authEpoch"
 )
 
-var errRememberLoginInvalid = errors.New("remember login token is invalid")
+var (
+	errRememberLoginInvalid = errors.New("remember login token is invalid")
+	// errRememberLoginUnavailable means the signed token could not be checked
+	// against the device registry. It must not be treated as a forged or
+	// expired token, otherwise a transient I/O problem would delete a valid
+	// three-day cookie.
+	errRememberLoginUnavailable = errors.New("remember login registry is unavailable")
+)
 
 // rememberLoginClaims contains only opaque identifiers and a credential-bound
 // fingerprint. Passwords and VKEYs never enter the browser cookie.
@@ -340,7 +347,11 @@ func validateRememberLoginClaims(key []byte, claims *rememberLoginClaims) error 
 	if principalKey == "" {
 		return errRememberLoginInvalid
 	}
-	if !rememberLoginDevices.SessionEpochValid(principalKey, claims.Epoch) {
+	epochValid, err := rememberLoginDevices.SessionEpochValidErr(principalKey, claims.Epoch)
+	if err != nil {
+		return fmt.Errorf("%w: %v", errRememberLoginUnavailable, err)
+	}
+	if !epochValid {
 		return errRememberLoginInvalid
 	}
 	credential, err := rememberedLoginCredential(claims)
@@ -351,7 +362,11 @@ func validateRememberLoginClaims(key []byte, claims *rememberLoginClaims) error 
 	if subtle.ConstantTimeCompare([]byte(expected), []byte(claims.Fingerprint)) != 1 {
 		return errRememberLoginInvalid
 	}
-	if !rememberLoginDevices.Validate(claims.DeviceID, principalKey, claims.Epoch, time.Now()) {
+	deviceValid, err := rememberLoginDevices.ValidateErr(claims.DeviceID, principalKey, claims.Epoch, time.Now())
+	if err != nil {
+		return fmt.Errorf("%w: %v", errRememberLoginUnavailable, err)
+	}
+	if !deviceValid {
 		return errRememberLoginInvalid
 	}
 	return nil
@@ -441,6 +456,12 @@ func restoreRememberLogin(controller *beego.Controller, ctx *beecontext.Context,
 		err = validateRememberLoginClaims(key, claims)
 	}
 	if err != nil {
+		if errors.Is(err, errRememberLoginUnavailable) {
+			// Keep the cookie: the token itself may still be valid and a later
+			// request can succeed once the registry is readable again.
+			auditCode = "remember_unavailable"
+			return false, err
+		}
 		auditCode = "remember_invalid"
 		if ctx.ResponseWriter != nil {
 			clearRememberLoginCookie(ctx.Request, ctx.ResponseWriter)
@@ -501,33 +522,51 @@ func revokeCurrentRememberLoginDevice(controller *beego.Controller, ctx *beecont
 	return revoked
 }
 
-func browserSessionSecurityValid(controller *beego.Controller, ctx *beecontext.Context, now time.Time) bool {
+// browserSessionSecurityValid re-checks an authenticated session against the
+// live account state and, when a remember cookie is present, the device
+// registry. The second return value reports whether the rejection is
+// definitive; callers must keep the remember cookie when it is false so a
+// temporary registry problem does not silently end a three-day sign-in.
+func browserSessionSecurityValid(controller *beego.Controller, ctx *beecontext.Context, now time.Time) (valid bool, definitive bool) {
 	if controller == nil || !sessionBool(controller.GetSession("auth")) {
-		return false
+		return false, true
 	}
 	if !sessionBool(controller.GetSession("isAdmin")) {
 		if !beego.AppConfig.DefaultBool("allow_user_login", true) {
-			return false
+			return false, true
 		}
 		if controller.GetSession(sessionPrincipalKey) == sessionPrincipalClient && !beego.AppConfig.DefaultBool("allow_user_vkey_login", true) {
-			return false
+			return false, true
 		}
 	}
 	principalKey := currentSessionPrincipalKey(controller)
-	if principalKey == "" || !rememberLoginDevices.SessionEpochValid(principalKey, sessionSecurityEpoch(controller)) {
-		return false
+	if principalKey == "" {
+		return false, true
+	}
+	epochValid, err := rememberLoginDevices.SessionEpochValidErr(principalKey, sessionSecurityEpoch(controller))
+	if err != nil {
+		return false, false
+	}
+	if !epochValid {
+		return false, true
 	}
 	if ctx == nil || ctx.Request == nil {
-		return true
+		return true, true
 	}
 	if _, err := ctx.Request.Cookie(rememberLoginCookieName); err != nil {
-		return true
+		return true, true
 	}
 	claims, err := rememberLoginCookieClaims(ctx, now)
 	if err != nil {
-		return false
+		if errors.Is(err, errRememberLoginUnavailable) {
+			return false, false
+		}
+		return false, true
 	}
-	return rememberLoginPrincipalKey(claims) == principalKey
+	if rememberLoginPrincipalKey(claims) != principalKey {
+		return false, true
+	}
+	return true, true
 }
 
 func releaseControllerCookieSession(controller *beego.Controller, ctx *beecontext.Context) {
@@ -559,7 +598,7 @@ func rememberLoginCookie(request *http.Request, value string, now time.Time) *ht
 	return &http.Cookie{
 		Name:     rememberLoginCookieName,
 		Value:    value,
-		Path:     rememberLoginCookiePath(),
+		Path:     rememberLoginCookiePath(request),
 		MaxAge:   int(rememberLoginDuration / time.Second),
 		Expires:  now.Add(rememberLoginDuration),
 		HttpOnly: true,
@@ -572,7 +611,7 @@ func rememberLoginDeletionCookie(request *http.Request) *http.Cookie {
 	return &http.Cookie{
 		Name:     rememberLoginCookieName,
 		Value:    "",
-		Path:     rememberLoginCookiePath(),
+		Path:     rememberLoginCookiePath(request),
 		MaxAge:   -1,
 		Expires:  time.Unix(1, 0),
 		HttpOnly: true,
@@ -581,13 +620,43 @@ func rememberLoginDeletionCookie(request *http.Request) *http.Cookie {
 	}
 }
 
-func rememberLoginCookiePath() string {
-	base := strings.TrimSpace(beego.AppConfig.String("web_base_url"))
-	if base == "" || base == "/" {
+// rememberLoginCookiePath scopes the cookie to the panel prefix when the
+// configured web_base_url is a real path, and otherwise falls back to "/".
+//
+// web_base_url is allowed to be empty, a path such as "/nps" or an absolute
+// URL such as "https://panel.example.com". The previous implementation fed an
+// absolute URL straight into the cookie Path, producing values like
+// "/https://panel.example.com" that no request ever matches. The cookie was
+// then never sent back, so "stay signed in for 3 days" silently degraded to
+// the one-hour browser session.
+func rememberLoginCookiePath(request *http.Request) string {
+	configured := configuredRememberLoginCookiePath()
+	if configured == "/" || request == nil || request.URL == nil {
+		return configured
+	}
+	requestPath := request.URL.Path
+	if requestPath == "" {
+		requestPath = "/"
+	}
+	// A cookie scoped to a prefix that does not cover the current request
+	// would never be returned by the browser. Fall back to "/" so a stale or
+	// unusual web_base_url cannot silently disable remember-me.
+	if requestPath != configured && !strings.HasPrefix(requestPath, configured+"/") {
 		return "/"
 	}
-	parsed, err := url.Parse(base)
-	if err == nil && parsed.Path != "" {
+	return configured
+}
+
+func configuredRememberLoginCookiePath() string {
+	base := strings.TrimSpace(beego.AppConfig.String("web_base_url"))
+	if base == "" {
+		return "/"
+	}
+	if strings.Contains(base, "://") || strings.HasPrefix(base, "//") {
+		parsed, err := url.Parse(base)
+		if err != nil {
+			return "/"
+		}
 		base = parsed.Path
 	}
 	base = "/" + strings.Trim(strings.TrimSpace(base), "/")

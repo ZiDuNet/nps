@@ -47,13 +47,13 @@ type webSessionRegistryFile struct {
 }
 
 type webSessionRegistry struct {
-	mu        sync.Mutex
-	path      string
-	loaded    bool
-	version   int
-	epochs    map[string]uint64
-	devices   map[string]webSessionDeviceRecord
-	loadError error
+	mu      sync.Mutex
+	path    string
+	pathFn  func() string
+	loaded  bool
+	version int
+	epochs  map[string]uint64
+	devices map[string]webSessionDeviceRecord
 }
 
 func defaultWebSessionRegistryPath() string {
@@ -65,11 +65,11 @@ var webSessionRegistryPath = defaultWebSessionRegistryPath
 var rememberLoginDevices = newWebSessionRegistry(webSessionRegistryPath)
 
 func newWebSessionRegistry(path func() string) *webSessionRegistry {
-	registryPath := ""
-	if path != nil {
-		registryPath = path()
-	}
-	return &webSessionRegistry{path: registryPath, epochs: make(map[string]uint64), devices: make(map[string]webSessionDeviceRecord)}
+	// Resolve the path lazily: package-level initialization runs before the
+	// -conf_path flag is parsed, so calling path() here would permanently bind
+	// the registry to the executable directory instead of the configured conf
+	// directory.
+	return &webSessionRegistry{pathFn: path, epochs: make(map[string]uint64), devices: make(map[string]webSessionDeviceRecord)}
 }
 
 func (s *webSessionRegistry) resetForTests(path string) {
@@ -79,11 +79,11 @@ func (s *webSessionRegistry) resetForTests(path string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.path = path
+	s.pathFn = nil
 	s.loaded = true
 	s.version = webSessionRegistryVersion
 	s.epochs = make(map[string]uint64)
 	s.devices = make(map[string]webSessionDeviceRecord)
-	s.loadError = nil
 }
 
 func (s *webSessionRegistry) ensureLoadedLocked() error {
@@ -91,43 +91,51 @@ func (s *webSessionRegistry) ensureLoadedLocked() error {
 		return errors.New("web session registry is unavailable")
 	}
 	if s.loaded {
-		return s.loadError
+		return nil
 	}
-	s.loaded = true
-	s.version = webSessionRegistryVersion
-	s.epochs = make(map[string]uint64)
-	s.devices = make(map[string]webSessionDeviceRecord)
 	if s.path == "" {
-		if webSessionRegistryPath == nil {
-			return errors.New("web session registry path is unavailable")
+		switch {
+		case s.pathFn != nil:
+			s.path = s.pathFn()
+		case webSessionRegistryPath != nil:
+			s.path = webSessionRegistryPath()
 		}
-		s.path = webSessionRegistryPath()
+	}
+	if s.path == "" {
+		return errors.New("web session registry path is unavailable")
 	}
 	content, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
+		s.finishLoadLocked(nil, nil)
 		return nil
 	}
 	if err != nil {
-		s.loadError = err
+		// Leave loaded=false so a transient permission or I/O problem is
+		// retried instead of disabling remember-me for the whole process.
 		return err
 	}
 	var stored webSessionRegistryFile
 	if err := json.Unmarshal(content, &stored); err != nil {
-		s.loadError = err
 		return err
 	}
 	if stored.Version != 0 && stored.Version != webSessionRegistryVersion {
-		s.loadError = fmt.Errorf("unsupported web session registry version %d", stored.Version)
-		return s.loadError
+		return fmt.Errorf("unsupported web session registry version %d", stored.Version)
 	}
-	s.version = webSessionRegistryVersion
-	if stored.Epochs != nil {
-		s.epochs = stored.Epochs
-	}
-	if stored.Devices != nil {
-		s.devices = stored.Devices
-	}
+	s.finishLoadLocked(stored.Epochs, stored.Devices)
 	return nil
+}
+
+func (s *webSessionRegistry) finishLoadLocked(epochs map[string]uint64, devices map[string]webSessionDeviceRecord) {
+	s.version = webSessionRegistryVersion
+	s.epochs = make(map[string]uint64)
+	s.devices = make(map[string]webSessionDeviceRecord)
+	if epochs != nil {
+		s.epochs = epochs
+	}
+	if devices != nil {
+		s.devices = devices
+	}
+	s.loaded = true
 }
 
 func (s *webSessionRegistry) saveLocked() error {
@@ -208,17 +216,45 @@ func (s *webSessionRegistry) Epoch(principal string) uint64 {
 	return s.epochs[principal]
 }
 
-func (s *webSessionRegistry) SessionEpochValid(principal string, epoch uint64) bool {
+// Path reports the resolved registry file so diagnostics can name the exact
+// file that a failed remember-me issuance tried to write.
+func (s *webSessionRegistry) Path() string {
 	if s == nil {
-		return true
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.path == "" {
+		switch {
+		case s.pathFn != nil:
+			s.path = s.pathFn()
+		case webSessionRegistryPath != nil:
+			s.path = webSessionRegistryPath()
+		}
+	}
+	return s.path
+}
+
+func (s *webSessionRegistry) SessionEpochValid(principal string, epoch uint64) bool {
+	valid, _ := s.SessionEpochValidErr(principal, epoch)
+	return valid
+}
+
+// SessionEpochValidErr is the error-aware form used by the login flow. A
+// registry that cannot be read is reported separately from a genuine epoch
+// mismatch so callers can avoid destroying a valid remember-me cookie because
+// of a transient I/O problem.
+func (s *webSessionRegistry) SessionEpochValidErr(principal string, epoch uint64) (bool, error) {
+	if s == nil {
+		return true, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.ensureLoadedLocked(); err != nil {
 		beego.Warn("web session registry:", err)
-		return false
+		return false, err
 	}
-	return epoch == s.epochs[principal]
+	return epoch == s.epochs[principal], nil
 }
 
 func (s *webSessionRegistry) Register(record webSessionDeviceRecord) error {
@@ -239,13 +275,20 @@ func (s *webSessionRegistry) Register(record webSessionDeviceRecord) error {
 }
 
 func (s *webSessionRegistry) Validate(id, principal string, epoch uint64, now time.Time) bool {
+	valid, _ := s.ValidateErr(id, principal, epoch, now)
+	return valid
+}
+
+// ValidateErr reports whether a device is still allowed and separates a
+// definite rejection from a registry that could not be read.
+func (s *webSessionRegistry) ValidateErr(id, principal string, epoch uint64, now time.Time) (bool, error) {
 	if s == nil || id == "" {
-		return epoch == 0
+		return epoch == 0, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.ensureLoadedLocked(); err != nil {
-		return false
+		return false, err
 	}
 	record, ok := s.devices[id]
 	if !ok || record.Principal != principal || record.Epoch != epoch || record.ExpiresAt <= now.Unix() {
@@ -253,14 +296,14 @@ func (s *webSessionRegistry) Validate(id, principal string, epoch uint64, now ti
 			delete(s.devices, id)
 			_ = s.saveLocked()
 		}
-		return false
+		return false, nil
 	}
 	if now.Unix()-record.LastSeenAt >= 300 {
 		record.LastSeenAt = now.Unix()
 		s.devices[id] = record
 		_ = s.saveLocked()
 	}
-	return true
+	return true, nil
 }
 
 func (s *webSessionRegistry) List(principal string, now time.Time) ([]webSessionDeviceRecord, error) {

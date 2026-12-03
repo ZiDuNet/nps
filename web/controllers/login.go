@@ -708,7 +708,9 @@ func (self *LoginController) Verify() {
 	if authenticated {
 		if rememberLogin {
 			if err := issueRememberLoginCookie(&self.Controller, self.Ctx, time.Now()); err != nil {
-				beego.Error("issue remember login cookie:", err)
+				// Name the registry file: a path that cannot be written is the
+				// usual reason a checked "stay signed in" silently does nothing.
+				beego.Error("issue remember login cookie (registry %q): %v", rememberLoginDevices.Path(), err)
 				appendAuthenticationAudit(&self.Controller, self.Ctx, "auth.remember.issue", username, false, "remember_issue_failed", "remember", nil)
 			} else {
 				appendAuthenticationAudit(&self.Controller, self.Ctx, "auth.remember.issue", username, true, "", "remember", nil)

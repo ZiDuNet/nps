@@ -291,7 +291,7 @@ func TestVKeyToggleAlsoBlocksExistingClientRememberCredentials(t *testing.T) {
 	if _, err := rememberedLoginCredential(claims); err == nil {
 		t.Fatal("disabled VKey login still restores client remember credential")
 	}
-	if browserSessionSecurityValid(&controller.Controller, nil, time.Now()) {
+	if valid, _ := browserSessionSecurityValid(&controller.Controller, nil, time.Now()); valid {
 		t.Fatal("disabled VKey login kept existing client browser session")
 	}
 }
