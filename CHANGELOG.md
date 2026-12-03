@@ -2,6 +2,28 @@
 
 所有重要变更记录在此。
 
+## [1.1.57] - 2026-12-03
+
+### Added
+
+- 「接入与安全」新增「批量部署」Tab：生成部署码后，目标 Linux 主机执行一条 `curl -fsSL https://<面板>/deploy/<code>.sh | sudo bash` 即可自动创建客户端、下载 NPC 并安装为系统服务。
+- 安装脚本按 `uname -m` 自动选择 `linux_amd64`、`linux_arm64`、`linux_arm_v7`、`linux_arm_v6`、`linux_arm_v5`、`linux_386`、`linux_mips*` 等 Release 资产；GitHub 下载失败时自动回退 `ghproxy.cn`、`mirror.ghproxy.com`，也可用 `NPS_NPC_URL` 指定地址。
+- 服务安装按 systemd → OpenWrt procd → OpenRC → sysv / nohup 依次降级，服务名 `npc-<客户端ID>`，同一台机器可并存多个不同 VKey 的实例。
+- 部署码支持备注、有效期、使用次数上限（0 为不限）和立即吊销；库中只保存 SHA-256 摘要，另存 AES-GCM 密文供账号本人回看。
+- 新增公开端点 `GET /deploy/<code>.sh`、`POST /deploy/<code>/claim`，以及账号内接口 `GET /user/deploycodelist`、`POST /user/deploycodecreate`、`POST /user/deploycoderevoke`。
+- 审计新增 `deploy_code.create`、`deploy_code.revoke`、`deploy_code.claim`；领取记录包含主机名、来源 IP 与架构，不记录部署码本身。
+
+### Changed
+
+- 「服务端配置 → 用户与资源权限」新增「允许批量部署」开关，默认开启；关闭后脚本地址与领取接口立即失效。
+- 普通用户创建的部署码只能创建归属自己的客户端，并受客户端配额与账号到期时间约束；管理员创建的部署码产生未分配客户端。
+
+### Compatibility
+
+- Bridge 握手、NPC 控制消息、代理协议、`/api/v1`、MCP、CLI、Skill 均不变，旧 NPC 可继续连接。
+- SQLite 无需结构迁移：部署码写入通用实体表的新类型 `deploy_code`，旧版本不会读取但也不会损坏现有数据。
+- 详细步骤见 [1.1.57 升级说明](docs/upgrade-1.1.57.md)。
+
 ## [1.1.56] - 2026-11-26
 
 ### Added

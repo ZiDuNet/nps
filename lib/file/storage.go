@@ -562,6 +562,7 @@ func importSQLiteFromMemory(db *DbUtils, sqlite *store.Store, extraMeta map[stri
 	for kind, table := range map[string]*sync.Map{
 		store.KindClient: &db.JsonDb.Clients, store.KindUser: &db.JsonDb.Users,
 		store.KindTunnel: &db.JsonDb.Tasks, store.KindHost: &db.JsonDb.Hosts,
+		store.KindDeployCode: &db.JsonDb.DeployCodes,
 	} {
 		if err := addSyncMap(kind, table); err != nil {
 			return err
@@ -854,6 +855,9 @@ func loadStorageFromSQLite(db *DbUtils, sqlite *store.Store) error {
 	if err := loadHostsFromEntities(jsonDb, entities[store.KindHost]); err != nil {
 		return err
 	}
+	if err := loadDeployCodesFromEntities(jsonDb, entities[store.KindDeployCode]); err != nil {
+		return err
+	}
 	meta, err := sqlite.LoadMeta()
 	if err != nil {
 		return fmt.Errorf("读取 SQLite 元数据: %w", err)
@@ -874,6 +878,7 @@ func restorePersistentIDHighWater(jsonDb *JsonDb, meta map[string]string) error 
 		{metaUserIDHighWater, &jsonDb.UserIncreaseId, "用户"},
 		{metaTaskIDHighWater, &jsonDb.TaskIncreaseId, "隧道"},
 		{metaHostIDHighWater, &jsonDb.HostIncreaseId, "域名规则"},
+		{metaDeployCodeHighWater, &jsonDb.DeployCodeIncreaseId, "部署码"},
 	}
 	for _, item := range counters {
 		raw, exists := meta[item.key]

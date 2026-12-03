@@ -40,6 +40,10 @@ const (
 	KindHost   = "host"
 	KindUser   = "user"
 	KindGlobal = "global"
+	// KindDeployCode stores one-time or reusable bootstrap codes that let an
+	// unattended machine register itself and download NPC without an existing
+	// VKey. Codes are user-owned so deleting a user retires its codes too.
+	KindDeployCode = "deploy_code"
 )
 
 var ErrEmptyDatabase = errors.New("数据库为空")

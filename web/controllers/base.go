@@ -607,7 +607,8 @@ func isAdminAuthorized(apiAuthorized bool, sessionValue interface{}) bool {
 // endpoints an ordinary account may use for its own credentials.
 func nonAdminUserActionAllowed(action string) bool {
 	switch action {
-	case "api", "changepassword", "regenerateapikey", "revokeapikey", "apikeystatus":
+	case "api", "changepassword", "regenerateapikey", "revokeapikey", "apikeystatus",
+		"deploycodelist", "deploycodecreate", "deploycoderevoke":
 		return true
 	default:
 		return false

@@ -1277,3 +1277,83 @@ body.nps-bootstrap .dev-guide p {
 body.nps-bootstrap .dev-guide .account-dev-card__code {
     margin: 0 0 10px;
 }
+
+/* Bulk deploy: one-line NPC installation codes. */
+body.nps-bootstrap .account-page .account-deploy__head {
+    align-items: flex-start;
+}
+
+body.nps-bootstrap .account-page .deploy-code-card {
+    grid-template-columns: minmax(14rem, .9fr) minmax(16rem, 1.3fr) auto auto;
+}
+
+body.nps-bootstrap .account-page .deploy-code-command {
+    min-width: 0;
+    padding: 7px 9px;
+    cursor: pointer;
+    background: var(--nps-surface);
+    border: 1px dashed color-mix(in srgb, var(--nps-primary) 22%, var(--nps-line));
+    border-radius: 8px;
+}
+
+body.nps-bootstrap .account-page .deploy-code-command code {
+    display: block;
+    overflow: hidden;
+    color: var(--nps-ink);
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-size: 9px;
+    line-height: 1.5;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+body.nps-bootstrap .account-page .deploy-code-command.is-empty {
+    cursor: default;
+    opacity: .7;
+}
+
+body.nps-bootstrap .account-page .deploy-code-status {
+    display: inline-flex;
+    align-items: center;
+    min-height: 18px;
+    padding: 1px 7px;
+    border: 1px solid var(--nps-line);
+    border-radius: 999px;
+    font-size: 8px;
+    font-weight: 750;
+    line-height: 1;
+}
+
+body.nps-bootstrap .account-page .deploy-code-status.is-good {
+    color: var(--nps-success);
+    background: var(--account-success-soft);
+    border-color: color-mix(in srgb, var(--nps-success) 24%, var(--nps-line));
+}
+
+body.nps-bootstrap .account-page .deploy-code-status.is-warn {
+    color: var(--nps-warning, #b45309);
+    background: color-mix(in srgb, var(--nps-warning, #f59e0b) 12%, transparent);
+    border-color: color-mix(in srgb, var(--nps-warning, #f59e0b) 26%, var(--nps-line));
+}
+
+@media (max-width: 1100px) {
+    body.nps-bootstrap .account-page .deploy-code-card {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+
+    body.nps-bootstrap .account-page .deploy-code-command {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+}
+
+@media (max-width: 680px) {
+    body.nps-bootstrap .account-page .deploy-code-card {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    body.nps-bootstrap .account-page .deploy-code-command {
+        grid-column: auto;
+        grid-row: auto;
+    }
+}

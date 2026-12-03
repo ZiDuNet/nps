@@ -1,5 +1,13 @@
 # 更新日志
 
+## v1.1.57（2026-12-03）
+
+- 新增「接入与安全 → 批量部署」：生成一次性或可复用的部署码，目标 Linux 主机执行一条 `curl … | sudo bash` 即可自动创建客户端、按机器架构下载 NPC 并安装为系统服务。
+- 安装脚本按 `uname -m` 选择 amd64/arm64/armv7/armv6/armv5/386/mips 等 Release 资产，GitHub 下载失败自动回退国内镜像；服务管理按 systemd → procd → OpenRC → sysv/nohup 降级，服务名 `npc-<客户端ID>` 支持同机多 VKey。
+- 部署码只保存 SHA-256 摘要，另存 AES-GCM 密文供账号本人回看；支持有效期、使用次数上限、立即吊销，并受「全局参数 → 用户与资源权限 → 允许批量部署」总开关约束。
+- 部署领取写入审计 `deploy_code.claim`，只记录部署码 ID、主机名、来源 IP 与架构，不记录部署码本身。
+- Bridge、NPC 协议、`/api/v1`、MCP、CLI、Skill 与 SQLite schema 不变。详见 [1.1.57 升级说明](../upgrade-1.1.57.md)。
+
 ## v1.1.56（2026-11-26）
 
 - 面板顶栏版本徽标改为打开「版本与升级」弹窗：显示当前/最新版本与发布说明，管理员可点击“立即升级”，由服务端下载官方 Release、校验 SHA-256、替换程序并原地重启（PID 不变，systemd/Docker 均无需额外操作）。

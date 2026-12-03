@@ -52,6 +52,9 @@ var actionGroups = []ActionGroup{
 		{"user.api_key_rotate", "生成用户 Token", "Rotate user token"}, {"user.api_key_revoke", "撤销用户 Token", "Revoke user token"},
 		{"admin.api_key_rotate", "生成管理员密钥", "Rotate admin key"}, {"admin.api_key_revoke", "撤销管理员密钥", "Revoke admin key"},
 		{"dashboard.key_rotate", "生成大屏密钥", "Rotate dashboard key"}, {"dashboard.key_revoke", "撤销大屏密钥", "Revoke dashboard key"},
+		{"deploy_code.create", "创建部署码", "Create deploy code"},
+		{"deploy_code.revoke", "吊销部署码", "Revoke deploy code"},
+		{"deploy_code.claim", "批量部署领取客户端", "Claim client via deploy code"},
 	}},
 	{"系统与证书", "System and certificates", []ActionDefinition{
 		{"audit.cleanup", "清理历史日志", "Clean old journal records"},
@@ -111,6 +114,7 @@ func ResourceName(code string, english bool) string {
 		"tunnel": {"隧道", "Tunnel"}, "host": {"域名反代", "Host"}, "user": {"用户", "User"},
 		"global": {"全局参数", "Global settings"}, "nps.conf": {"服务配置", "Server configuration"},
 		"nps": {"服务端", "Server"}, "dashboard": {"大屏密钥", "Dashboard key"},
+		"deploy_code":     {"部署码", "Deploy code"},
 		"journal":         {"审计与连接日志", "Audit and connection journals"},
 		"ip_registration": {"IP 登记", "IP registration"}, "login_ban": {"登录封禁", "Login ban"},
 	}

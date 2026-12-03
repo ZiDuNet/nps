@@ -59,6 +59,7 @@
         <button type="button" class="account-tab is-active" role="tab" aria-selected="true" data-tab="credentials" data-i18n-zh="访问凭证" data-i18n-en="Credentials">访问凭证</button>
         <button type="button" class="account-tab" role="tab" aria-selected="false" data-tab="devices" data-i18n-zh="登录设备" data-i18n-en="Devices">登录设备</button>
         <button type="button" class="account-tab" role="tab" aria-selected="false" data-tab="developers" data-i18n-zh="Agent 接入" data-i18n-en="Agent access">Agent 接入</button>
+        <button type="button" class="account-tab" role="tab" aria-selected="false" data-tab="deploy" data-i18n-zh="批量部署" data-i18n-en="Bulk deploy">批量部署</button>
     </nav>
 
     <div class="account-tab-panel is-active" id="tab-credentials" role="tabpanel" aria-labelledby="tab-credentials">
@@ -355,7 +356,71 @@ Token：<span class="dev-token">YOUR_TOKEN</span></code></pre>
         </div>
     </section>
     </div>
+
+    <div class="account-tab-panel" id="tab-deploy" role="tabpanel" aria-labelledby="tab-deploy" hidden>
+    <section class="account-surface account-deploy" aria-labelledby="account-deploy-title">
+        <header class="account-section-head account-deploy__head">
+            <div>
+                <span class="account-section-head__eyebrow" data-i18n-zh="BULK DEPLOY" data-i18n-en="BULK DEPLOY">BULK DEPLOY</span>
+                <div class="account-sessions__title-row">
+                    <h2 id="account-deploy-title" data-i18n-zh="批量部署" data-i18n-en="Bulk deploy">批量部署</h2>
+                    <span id="deploy-code-count" class="account-section-head__meta" data-i18n-zh="读取中" data-i18n-en="Loading">读取中</span>
+                </div>
+                <p data-i18n-zh="生成一条安装命令，在任意 Linux 主机上以 root 执行，即可自动创建客户端、按机器架构下载并安装 NPC 系统服务。部署码可设置有效期与使用次数，随时吊销。" data-i18n-en="Generate one install command. Run it as root on any Linux host to create a client automatically, download the matching NPC build and install it as a system service. Codes support expiry, usage limits and instant revocation.">生成一条安装命令，在任意 Linux 主机上以 root 执行，即可自动创建客户端、按机器架构下载并安装 NPC 系统服务。部署码可设置有效期与使用次数，随时吊销。</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="deploy-code-create">
+                <i class="fa fa-plus" aria-hidden="true"></i>
+                <span data-i18n-zh="新建部署码" data-i18n-en="New deploy code">新建部署码</span>
+            </button>
+        </header>
+        <div id="deploy-code-disabled" class="account-mcp-hint" hidden>
+            <i class="fa fa-lock" aria-hidden="true"></i>
+            <span data-i18n-zh="管理员已在「服务端配置 → 用户与资源权限」关闭批量部署，部署码暂不可用。" data-i18n-en="Bulk deploy is disabled in Server settings → Users and permissions.">管理员已在「服务端配置 → 用户与资源权限」关闭批量部署，部署码暂不可用。</span>
+        </div>
+        <div id="deploy-code-list" class="api-session-list" role="list" aria-live="polite">
+            <div class="api-session-empty">
+                <span class="api-session-empty__icon" aria-hidden="true"><i class="fa fa-circle-notch fa-spin"></i></span>
+                <strong data-i18n-zh="正在读取部署码" data-i18n-en="Loading deploy codes">正在读取部署码</strong>
+                <small data-i18n-zh="请稍候…" data-i18n-en="Please wait…">请稍候…</small>
+            </div>
+        </div>
+    </section>
+    </div>
 </main>
+
+<div id="deploy-code-modal" class="modal fade" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="deploy-code-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content nps-password-modal">
+            <div class="modal-header">
+                <div><div class="nps-modal-kicker" data-i18n-zh="NEW DEPLOY CODE" data-i18n-en="NEW DEPLOY CODE">NEW DEPLOY CODE</div><h2 id="deploy-code-modal-title" class="modal-title" data-i18n-zh="新建部署码" data-i18n-en="New deploy code">新建部署码</h2></div>
+                <button type="button" class="nps-modal-close" data-bs-dismiss="modal" aria-label="关闭" data-aria-label-zh="关闭" data-aria-label-en="Close"><i class="fa fa-times" aria-hidden="true"></i></button>
+            </div>
+            <div class="modal-body">
+                <form id="deploy-code-form" class="form form-vertical nps-form" autocomplete="off" novalidate>
+                    <div class="form-group">
+                        <label class="form-label" for="deploy-code-remark" data-i18n-zh="客户端备注（可选）" data-i18n-en="Client remark (optional)">客户端备注（可选）</label>
+                        <input id="deploy-code-remark" class="form-control" type="text" name="remark" maxlength="64" placeholder="留空则使用目标主机名">
+                        <span class="help-block" data-i18n-zh="部署成功后新建客户端的备注；留空时使用目标机器的主机名。" data-i18n-en="Remark for the created client; empty uses the target hostname.">部署成功后新建客户端的备注；留空时使用目标机器的主机名。</span>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="deploy-code-expires" data-i18n-zh="有效期（可选）" data-i18n-en="Expiry (optional)">有效期（可选）</label>
+                        <input id="deploy-code-expires" class="form-control" type="datetime-local" name="expires_at">
+                        <span class="help-block" data-i18n-zh="留空表示长期有效；到期后命令立即失效。" data-i18n-en="Empty means no expiry; the command stops working at the set time.">留空表示长期有效；到期后命令立即失效。</span>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="deploy-code-max-uses" data-i18n-zh="使用次数上限" data-i18n-en="Maximum uses">使用次数上限</label>
+                        <input id="deploy-code-max-uses" class="form-control" type="number" min="0" step="1" name="max_uses" value="0">
+                        <span class="help-block" data-i18n-zh="0 表示不限次数；每次成功部署计一次。" data-i18n-en="0 means unlimited; each successful deployment counts once.">0 表示不限次数；每次成功部署计一次。</span>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" data-bs-dismiss="modal" data-i18n-zh="取消" data-i18n-en="Cancel">取消</button>
+                <button type="submit" form="deploy-code-form" class="btn btn-primary" data-i18n-zh="创建" data-i18n-en="Create">创建</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <div id="dev-guide-modal" class="modal fade" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="dev-guide-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
@@ -753,12 +818,154 @@ $(function () {
         npsCopyText(JSON.stringify(config, null, 2), localized('全局权限 MCP 配置已复制', 'Global-access MCP configuration copied'));
     });
 
+    function deployCodeEmptyState(icon, titleZh, titleEn, detailZh, detailEn) {
+        return $('<div class="api-session-empty"></div>')
+            .append($('<span class="api-session-empty__icon" aria-hidden="true"></span>').append($('<i class="fa"></i>').addClass(icon)))
+            .append($('<strong></strong>').text(localized(titleZh, titleEn)))
+            .append($('<small></small>').text(localized(detailZh, detailEn)));
+    }
+
+    function deployUsesText(row) {
+        var used = row.used_count || 0;
+        if (!row.max_uses) return localized('已用 ' + used + ' 次 · 不限次数', used + ' used · unlimited');
+        return localized('已用 ' + used + '/' + row.max_uses + ' 次', used + '/' + row.max_uses + ' used');
+    }
+
+    function renderDeployCodes(response) {
+        var rows = (response && response.rows) || [];
+        var enabled = !(response && response.enabled === false);
+        $('#deploy-code-disabled').prop('hidden', enabled);
+        $('#deploy-code-create').prop('disabled', !enabled);
+        $('#deploy-code-count').text(rows.length
+            ? localized(rows.length + ' 个部署码', rows.length + ' codes')
+            : localized('暂无部署码', 'No codes'));
+        var list = $('#deploy-code-list').empty();
+        if (!rows.length) {
+            list.append(deployCodeEmptyState(
+                'fa-rocket',
+                '还没有部署码',
+                'No deploy codes yet',
+                '点击「新建部署码」生成一条一键安装命令。',
+                'Click New deploy code to generate a one-line install command.'
+            ));
+            return;
+        }
+        rows.forEach(function (row) {
+            var item = $('<div class="api-session-device deploy-code-card" role="listitem"></div>');
+            var identity = $('<div class="api-session-device__identity"></div>');
+            var title = $('<strong></strong>').text(row.remark || localized('未命名部署码', 'Untitled code'));
+            var statusLabels = {
+                active: localized('有效', 'Active'),
+                revoked: localized('已吊销', 'Revoked'),
+                expired: localized('已过期', 'Expired'),
+                exhausted: localized('已用完', 'Used up')
+            };
+            title.append($('<span class="deploy-code-status"></span>')
+                .addClass(row.active ? 'is-good' : 'is-warn')
+                .text(statusLabels[row.status_key] || row.status || localized('不可用', 'Unavailable')));
+            identity.append(title);
+            var meta = [];
+            meta.push(deployUsesText(row));
+            meta.push(localized('创建：', 'Created: ') + (row.created_at || '-'));
+            meta.push(localized('到期：', 'Expires: ') + (row.expires_at || localized('永久', 'Never')));
+            if (row.last_used_at) meta.push(localized('最近：', 'Last: ') + row.last_used_at);
+            identity.append($('<small></small>').text(meta.join(' · ')));
+
+            var command = row.command
+                ? $('<div class="deploy-code-command" title="' + localized('点击复制', 'Click to copy') + '"></div>')
+                    .append($('<code></code>').text(row.command))
+                : $('<div class="deploy-code-command is-empty"></div>')
+                    .append($('<code></code>').text(localized('无法解密，请重新生成', 'Cannot decrypt; create a new code')));
+
+            var copy = $('<button type="button" class="btn btn-outline btn-primary"></button>')
+                .attr('data-deploy-copy', row.command || '')
+                .prop('disabled', !row.command)
+                .append($('<i class="fa fa-copy" aria-hidden="true"></i>'))
+                .append($('<span></span>').text(localized('复制命令', 'Copy command')));
+            var revoke = $('<button type="button" class="btn btn-outline btn-danger"></button>')
+                .attr('data-deploy-revoke', row.id)
+                .prop('disabled', row.revoked)
+                .append($('<i class="fa fa-ban" aria-hidden="true"></i>'))
+                .append($('<span></span>').text(row.revoked ? localized('已吊销', 'Revoked') : localized('吊销', 'Revoke')));
+            item.append(identity, command, copy, revoke);
+            list.append(item);
+        });
+    }
+
+    function renderDeployLoadFailure() {
+        $('#deploy-code-count').text('—');
+        $('#deploy-code-list').empty().append(deployCodeEmptyState(
+            'fa-exclamation-triangle',
+            '读取部署码失败',
+            'Could not load deploy codes',
+            '请刷新页面后重试。',
+            'Refresh the page and try again.'
+        ));
+    }
+
+    function refreshDeployCodes() {
+        if (!$('#deploy-code-list').length) return;
+        $.get(base + '/user/deploycodelist', function (response) {
+            if (!response || !response.status) {
+                renderDeployLoadFailure();
+                return;
+            }
+            renderDeployCodes(response);
+        }, 'json').fail(function () {
+            renderDeployLoadFailure();
+        });
+    }
+
+    $('#deploy-code-list').on('click', '[data-deploy-copy]', function () {
+        var command = $(this).attr('data-deploy-copy') || '';
+        if (command) npsCopyText(command, localized('安装命令已复制', 'Install command copied'));
+    });
+    $('#deploy-code-list').on('click', '[data-deploy-revoke]', function () {
+        var button = this;
+        if (!window.confirm(localized('吊销后该部署码立即失效，已安装的客户端不受影响。继续？', 'Revoking disables the code immediately; installed clients are unaffected. Continue?'))) return;
+        button.disabled = true;
+        post('/user/deploycoderevoke', { id: $(button).attr('data-deploy-revoke') }).done(function (response) {
+            if (!response || !response.status) return npsNotify('error', response && response.msg ? response.msg : localized('吊销失败', 'Revocation failed'));
+            npsNotify('success', response.msg || localized('部署码已吊销', 'Deploy code revoked'));
+            refreshDeployCodes();
+        }).always(function () { button.disabled = false; });
+    });
+    $('#deploy-code-create').on('click', function () {
+        if (this.disabled) return;
+        $('#deploy-code-form')[0].reset();
+        $('#deploy-code-max-uses').val('0');
+        var modalEl = document.getElementById('deploy-code-modal');
+        if (modalEl && window.bootstrap && window.bootstrap.Modal) {
+            window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    });
+    $('#deploy-code-form').on('submit', function (event) {
+        event.preventDefault();
+        var button = $('button[type="submit"][form="deploy-code-form"]');
+        button.prop('disabled', true);
+        post('/user/deploycodecreate', {
+            remark: $('#deploy-code-remark').val(),
+            expires_at: $('#deploy-code-expires').val(),
+            max_uses: $('#deploy-code-max-uses').val() || '0'
+        }).done(function (response) {
+            if (!response || !response.status) return npsNotify('error', response && response.msg ? response.msg : localized('创建失败', 'Creation failed'));
+            var modalEl = document.getElementById('deploy-code-modal');
+            if (modalEl && window.bootstrap && window.bootstrap.Modal) {
+                window.bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            }
+            if (response.command) npsCopyText(response.command, localized('部署码已创建，命令已复制', 'Deploy code created; command copied'));
+            else npsNotify('success', response.msg || localized('部署码已创建', 'Deploy code created'));
+            refreshDeployCodes();
+        }).always(function () { button.prop('disabled', false); });
+    });
+
     $('.account-tab').on('click', function () {
         var tab = $(this).data('tab');
         $('.account-tab').removeClass('is-active').attr('aria-selected', 'false');
         $(this).addClass('is-active').attr('aria-selected', 'true');
         $('.account-tab-panel').removeClass('is-active').prop('hidden', true);
         $('#tab-' + tab).addClass('is-active').prop('hidden', false);
+        if (tab === 'deploy') refreshDeployCodes();
     });
 
     $('[data-guide]').on('click', function () {
@@ -860,11 +1067,13 @@ $(function () {
     if ($('#user-api-status').length) refreshUserAPIKey();
     if ($('#admin-api-status').length) refreshAdminAPIKey();
     refreshSessionDevices();
+    refreshDeployCodes();
     $(document).on('npsLanguageChanged.account', function () {
         if ($('#totp-status').length) setTOTPBound($('#totp-status').hasClass('is-bound'));
         if ($('#user-api-status').length) refreshUserAPIKey();
         if ($('#admin-api-status').length) refreshAdminAPIKey();
         refreshSessionDevices();
+        refreshDeployCodes();
     });
 });
 </script>

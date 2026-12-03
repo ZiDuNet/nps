@@ -45,6 +45,9 @@ var (
 	clientMutationMu sync.Mutex
 	taskMutationMu   sync.Mutex
 	globalMutationMu sync.Mutex
+	// deployCodeMutationMu serializes claim counting and revocation so the
+	// last allowed use cannot be granted twice under concurrent deploys.
+	deployCodeMutationMu sync.Mutex
 )
 
 // init csv from file
@@ -67,6 +70,7 @@ func GetDb() *DbUtils {
 		jsonDb.LoadTaskFromJsonFile()
 		jsonDb.LoadGlobalFromJsonFile()
 		jsonDb.LoadHostFromJsonFile()
+		jsonDb.LoadDeployCodesFromJsonFile()
 		if jsonDb.ReconcilePlatformHostCertificates() {
 			jsonDb.StoreHostToJsonFile()
 		}
@@ -537,8 +541,10 @@ func (s *DbUtils) DelUserCascadeWithHook(id int, onCommitted ClientCascadeCommit
 	removeOwned(store.KindHost, &s.JsonDb.Hosts)
 	removeOwned(store.KindClient, &s.JsonDb.Clients)
 	s.JsonDb.Users.Delete(id)
+	deployCodeMutationMu.Lock()
+	removedDeployCodes := s.deleteDeployCodesForUserLocked(id)
 
-	if err := s.JsonDb.persistKinds(store.KindUser, store.KindClient, store.KindTunnel, store.KindHost); err != nil {
+	if err := s.JsonDb.persistKinds(store.KindUser, store.KindClient, store.KindTunnel, store.KindHost, store.KindDeployCode); err != nil {
 		s.JsonDb.Users.Store(id, userValue)
 		for _, entity := range removed {
 			switch entity.kind {
@@ -550,8 +556,13 @@ func (s *DbUtils) DelUserCascadeWithHook(id int, onCommitted ClientCascadeCommit
 				s.JsonDb.Hosts.Store(entity.key, entity.value)
 			}
 		}
+		for codeID, value := range removedDeployCodes {
+			s.JsonDb.DeployCodes.Store(codeID, value)
+		}
+		deployCodeMutationMu.Unlock()
 		return fmt.Errorf("保存用户级联删除结果失败: %w", err)
 	}
+	deployCodeMutationMu.Unlock()
 
 	for _, client := range removedClients {
 		if client != nil {

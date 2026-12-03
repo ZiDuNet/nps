@@ -75,6 +75,7 @@ var managedKeys = map[string]struct{}{
 	"allow_secret_link":                    {},
 	"allow_secret_local":                   {},
 	"allow_remote_update":                  {},
+	"deploy_code_enabled":                  {},
 	"allow_time_limit":                     {},
 	"allow_x_real_ip":                      {},
 	"trusted_proxy_ips":                    {},

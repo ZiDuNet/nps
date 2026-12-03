@@ -134,6 +134,10 @@ func Init() {
 	// Bundled Skill package download. Public: users install the Skill from their
 	// own panel without cloning the repository.
 	beego.Handler("/skill/nps.tar.gz", http.HandlerFunc(skillDownloadHandler))
+	// One-command NPC deployment. Public by design: the URL contains the
+	// deployment code, and the claim endpoint enforces expiry, revocation,
+	// usage limits and the global switch.
+	beego.Handler("/deploy", controllers.NewDeployHandler(), true)
 }
 
 func skillDownloadHandler(w http.ResponseWriter, r *http.Request) {
