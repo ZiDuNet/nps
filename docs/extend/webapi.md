@@ -368,7 +368,8 @@ POST /index/add/
 | password | 隧道密码（secret 模式） |
 | proxy_auth | `mixProxy` 独立 Basic 认证，每行 `用户名:密码`；配置后覆盖所属客户端的 Basic 认证 |
 | local_path | 本地文件路径（file 模式） |
-| strip_pre | URL 前缀去除（仅 `file` 模式） |
+| strip_pre | URL 前缀去除（仅 `file` 模式）；必须出现在访问 URL 中 |
+| file_auth | 文件访问 Basic 认证，每行 `用户名:密码`；留空保持原值，`clear_file_auth=1` 清除 |
 | proto_version | 协议版本 |
 | upload_limit | 资源上行限速，单位 KB/s；`0` 或留空表示不限速 |
 | download_limit | 资源下行限速，单位 KB/s；`0` 或留空表示不限速 |
@@ -415,7 +416,8 @@ POST /index/edit/
 | remark | 备注 |
 | password | 隧道密码 |
 | local_path | 本地文件路径 |
-| strip_pre | URL 前缀去除（仅 `file` 模式） |
+| strip_pre | URL 前缀去除（仅 `file` 模式）；必须出现在访问 URL 中 |
+| file_auth | 文件访问 Basic 认证，每行 `用户名:密码`；留空保持原值，`clear_file_auth=1` 清除 |
 | proto_version | 协议版本 |
 | enable_http / enable_socks5 | `mixProxy` 协议开关；省略时保留原值 |
 | proxy_auth / clear_proxy_auth | 独立认证账号集合；留空保留原值，`clear_proxy_auth=true` 清除并回退客户端 Basic |

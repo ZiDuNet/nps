@@ -187,7 +187,7 @@
                                 <label class="toggle-switch"><input id="client-config-conn-allow" type="checkbox" {{if eq true .c.ConfigConnAllow}}checked{{end}}><span class="toggle-slider"></span></label>
                                 <span class="toggle-label" data-toggle-state="{{if eq true .c.ConfigConnAllow}}yes{{else}}no{{end}}">{{if eq true .c.ConfigConnAllow}}是{{else}}否{{end}}</span>
                             </div>
-                            <span class="help-block m-b-none" data-i18n-zh="允许 NPC 通过控制连接读取和修改该客户端的隧道配置；关闭后只能在 Web 面板中维护。" data-i18n-en="Allows NPC to read and change this client's tunnel configuration over the control connection; when off, manage it only in the Web panel.">允许 NPC 通过控制连接读取和修改该客户端的隧道配置；关闭后只能在 Web 面板中维护。</span>
+                            <span class="help-block m-b-none" data-i18n-zh="允许 NPC 通过控制连接读取和修改该客户端的隧道配置，并接收面板下发的文件访问任务。关闭后 NPC 只能使用本地 npc.conf 启动，面板新增的文件目录也不会下发。" data-i18n-en="Allows NPC to read and change this client's tunnel configuration over the control connection and to receive file-access tasks from the panel. When off, NPC can only start from its local npc.conf and panel-created file shares are not delivered.">允许 NPC 通过控制连接读取和修改该客户端的隧道配置，并接收面板下发的文件访问任务。关闭后 NPC 只能使用本地 npc.conf 启动，面板新增的文件目录也不会下发。</span>
                         </div>
                     </div>
                     {{end}}

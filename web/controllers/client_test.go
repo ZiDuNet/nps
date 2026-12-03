@@ -518,3 +518,27 @@ func readClientTemplateForTest(t *testing.T, path string) string {
 	}
 	return string(b)
 }
+
+// The client list shows the end of the newest session under the offline badge,
+// but must not report a stale timestamp once the client is online again.
+func TestClientListRowTracksLastOfflineTime(t *testing.T) {
+	client := &file.Client{Id: 1, VerifyKey: "client-vkey"}
+	client.ConnectionHistory = &file.ConnectionHistory{}
+	start := time.Date(2026, 12, 4, 2, 0, 0, 0, time.Local)
+	client.RecordConnection(true, start)
+	client.RecordConnection(false, start.Add(5*time.Minute))
+
+	rows := newClientListRows([]*file.Client{client})
+	if len(rows) != 1 {
+		t.Fatalf("client row count = %d, want 1", len(rows))
+	}
+	if rows[0].LastOfflineTime != "2026-12-04 02:05:00" {
+		t.Fatalf("LastOfflineTime = %q, want 2026-12-04 02:05:00", rows[0].LastOfflineTime)
+	}
+
+	client.RecordConnection(true, start.Add(time.Hour))
+	rows = newClientListRows([]*file.Client{client})
+	if rows[0].LastOfflineTime != "" {
+		t.Fatalf("LastOfflineTime = %q, want empty while online", rows[0].LastOfflineTime)
+	}
+}

@@ -119,7 +119,7 @@ func TestDeployHandlerServesScriptAndClaimsClient(t *testing.T) {
 	client.RLock()
 	remark, owner, vkey := client.Remark, client.UserId, client.VerifyKey
 	client.RUnlock()
-	if remark != "edge-01" || owner != 5 || vkey != claim.VKey {
+	if remark != "🔴edge-01" || owner != 5 || vkey != claim.VKey {
 		t.Fatalf("claimed client mismatch: remark=%q owner=%d vkey=%q", remark, owner, vkey)
 	}
 
@@ -129,6 +129,29 @@ func TestDeployHandlerServesScriptAndClaimsClient(t *testing.T) {
 	handler.ServeHTTP(secondRecorder, secondRequest)
 	if secondRecorder.Code == http.StatusOK {
 		t.Fatal("second claim must be rejected once the single use is spent")
+	}
+}
+
+func TestDeployCodeRemarkCombinesRemarkAndHostname(t *testing.T) {
+	cases := []struct {
+		name     string
+		remark   string
+		hostname string
+		want     string
+	}{
+		{"remark and hostname", "办公室", "edge-01", "🔴办公室_edge-01"},
+		{"hostname only", "", "edge-01", "🔴edge-01"},
+		{"remark only", "办公室", "", "🔴办公室"},
+		{"neither", "", "", "🔴自动部署客户端"},
+		{"hostname sanitized", "", "  edge\t01 ", "🔴edge 01"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code := &file.DeployCode{Remark: tc.remark}
+			if got := deployCodeRemark(code, tc.hostname); got != tc.want {
+				t.Fatalf("deployCodeRemark(%q,%q) = %q, want %q", tc.remark, tc.hostname, got, tc.want)
+			}
+		})
 	}
 }
 

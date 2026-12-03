@@ -594,7 +594,8 @@ POST /index/add
 | `password` | Secret/P2P 密钥 |
 | `proxy_auth` | 混合代理独立 Basic 认证，每行 `用户名:密码`；配置后覆盖所属客户端的 Basic 认证 |
 | `local_path` | 文件访问本地路径 |
-| `strip_pre` | 文件访问路径前缀 |
+| `strip_pre` | 文件访问路径前缀；必须出现在访问 URL 中，留空表示以 `/` 为根 |
+| `file_auth` | 文件访问 Basic 认证，每行 `用户名:密码`；留空保持原值，`clear_file_auth=1` 清除。列表只返回 `FileAuthConfigured`，不返回明文 |
 | `local_proxy` | 是否代理到服务端本地 |
 | `proto_version` | 协议版本 |
 | `upload_limit` | 资源上行限速，单位 KB/s；`0` 或留空表示不限速 |

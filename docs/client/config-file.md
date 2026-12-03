@@ -155,6 +155,11 @@ mode=file
 server_port=19008
 local_path=/srv/share
 strip_pre=/files/
+auth=alice:strong-password
+allow_read=true
+allow_upload=true
+allow_delete=false
+allow_rename=false
 ~~~
 
 `mixProxy` 在同一端口按客户端首包自动分流 HTTP 正向代理与 SOCKS5。`http_proxy` 和 `socks5_proxy` 至少开启一种；两项都省略或都为 `false` 时，兼容逻辑会按两种都开启处理，因此需要单协议监听时应显式写成一项 `true`、另一项 `false`。
@@ -166,9 +171,13 @@ strip_pre=/files/
 | `dest_acl_mode` | 混合代理目标 ACL：`0` 关闭、`1` 白名单、`2` 黑名单；只对 `mixProxy` 生效。 |
 | `dest_acl_rules` | 目标规则，逗号或换行分隔；支持 IP/CIDR、`full:`、`domain:`、`keyword:`、`geoip:`、`geosite:`。 |
 | `multi_account` | SOCKS5 独立账号文件，一行一个 `用户名=密码`。 |
-| `local_path` / `strip_pre` | 文件访问的本地根目录和对外路径前缀；访问 `http://<NPS>:19008/files/` 时映射到该目录。 |
+| `local_path` / `strip_pre` | 文件访问的本地根目录和对外路径前缀；访问 `http://<NPS>:19008/files/` 时映射到该目录。前缀必须出现在 URL 中，`local_path` 建议使用绝对路径。 |
+| `auth` | 文件访问的可选 Basic 认证，格式 `用户名:密码`，每行一个账号；留空表示匿名访问。 |
+| `allow_read` / `allow_upload` / `allow_delete` / `allow_rename` | 目录操作权限，分别对应查看、上传（含新建文件夹）、删除、重命名。全部省略时按只读处理；写操作只作用于 `local_path` 范围内，并会校验符号链接。 |
 
 HTTP/SOCKS5 默认使用 `[common]` 的 `basic_username` 和 `basic_password`。在 Web/API 创建的混合代理规则还可以配置独立 `proxy_auth`，此时该规则优先使用独立账号，不回退客户端 Basic；NPC 配置文件当前没有对应的 `proxy_auth` 键。文件服务、SOCKS5 和 HTTP 正向代理暴露到公网前必须设置强认证并限制来源。
+
+文件目录也可以完全由 Web 面板下发，无需在 `npc.conf` 写 `[file]` 段：客户端需开启「允许客户端配置下发（配置文件 / 面板）」，且 NPC 版本不低于 1.1.58。两条路径可以共存，同一端口同时出现时以面板下发的配置为准，并在 NPC 日志中给出提示。
 
 ## Secret 与 P2P
 

@@ -287,10 +287,29 @@ func (r *tunnelListRow) MarshalJSON() ([]byte, error) {
 		return []byte("null"), nil
 	}
 	proxyAuthConfigured := false
+	fileAuthConfigured := false
+	filePushState := ""
+	filePerm := file.FilePermissions{}
+	fileMode := false
 	if r.Tunnel != nil {
 		r.Tunnel.RLock()
 		proxyAuthConfigured = file.BasicAuthConfigured(r.Tunnel.ProxyAuth)
+		fileAuthConfigured = file.BasicAuthConfigured(r.Tunnel.FileAuth)
+		mode := r.Tunnel.Mode
+		fileMode = mode == "file"
+		filePerm = file.FilePermissions{
+			Read:   r.Tunnel.FilePermRead,
+			Upload: r.Tunnel.FilePermUpload,
+			Delete: r.Tunnel.FilePermDelete,
+			Modify: r.Tunnel.FilePermModify,
+		}
 		r.Tunnel.RUnlock()
+		if mode == "file" {
+			filePushState = filePushStateFor(r.Tunnel)
+		}
+	}
+	if fileMode {
+		filePerm = file.NormalizeFilePermissions(filePerm)
 	}
 	tunnelJSON, err := json.Marshal(r.Tunnel)
 	if err != nil {
@@ -303,6 +322,7 @@ func (r *tunnelListRow) MarshalJSON() ([]byte, error) {
 		}
 	}
 	delete(payload, "ProxyAuth")
+	delete(payload, "FileAuth")
 	extras, err := json.Marshal(struct {
 		UploadLimitMbps     string `json:"UploadLimitMbps,omitempty"`
 		DownloadLimitMbps   string `json:"DownloadLimitMbps,omitempty"`
@@ -315,6 +335,12 @@ func (r *tunnelListRow) MarshalJSON() ([]byte, error) {
 		UploadRate          int64  `json:"UploadRate"`
 		DownloadRate        int64  `json:"DownloadRate"`
 		ProxyAuthConfigured bool   `json:"ProxyAuthConfigured"`
+		FileAuthConfigured  bool   `json:"FileAuthConfigured"`
+		FilePushState       string `json:"FilePushState,omitempty"`
+		FilePermRead        bool   `json:"FilePermRead"`
+		FilePermUpload      bool   `json:"FilePermUpload"`
+		FilePermDelete      bool   `json:"FilePermDelete"`
+		FilePermModify      bool   `json:"FilePermModify"`
 	}{
 		UploadLimitMbps:     r.UploadLimitMbps,
 		DownloadLimitMbps:   r.DownloadLimitMbps,
@@ -327,6 +353,12 @@ func (r *tunnelListRow) MarshalJSON() ([]byte, error) {
 		UploadRate:          r.UploadRate,
 		DownloadRate:        r.DownloadRate,
 		ProxyAuthConfigured: proxyAuthConfigured,
+		FileAuthConfigured:  fileAuthConfigured,
+		FilePushState:       filePushState,
+		FilePermRead:        filePerm.Read,
+		FilePermUpload:      filePerm.Upload,
+		FilePermDelete:      filePerm.Delete,
+		FilePermModify:      filePerm.Modify,
 	})
 	if err != nil {
 		return nil, err
@@ -335,6 +367,41 @@ func (r *tunnelListRow) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 	return json.Marshal(payload)
+}
+
+// filePushStateFor describes whether the panel-created file task can reach the
+// NPC right now. The values drive the status badge in the file-access list.
+func filePushStateFor(t *file.Tunnel) string {
+	if t == nil || server.Bridge == nil {
+		return "offline"
+	}
+	t.RLock()
+	client, runtime := t.Client, t.NoStore
+	t.RUnlock()
+	if runtime {
+		// Reported by the NPC from its own npc.conf; nothing is delivered.
+		return "config"
+	}
+	if client == nil {
+		return "offline"
+	}
+	client.RLock()
+	clientID := client.Id
+	configConnAllow := client.ConfigConnAllow
+	client.RUnlock()
+	if clientID <= 0 {
+		return "offline"
+	}
+	if !server.Bridge.IsClientConnected(clientID) {
+		return "offline"
+	}
+	if !version.SupportsRemoteFileTasks(server.Bridge.SelectedClientVersion(clientID)) {
+		return "unsupported"
+	}
+	if !configConnAllow {
+		return "disabled"
+	}
+	return "pushed"
 }
 
 type platformDomainOption struct {
@@ -999,6 +1066,112 @@ func parseTunnelProxyAuthRequest(request *http.Request, current *file.Tunnel) (v
 	return candidate, true, nil
 }
 
+// fileTunnelTarget derives the file-channel URI for a file-mode tunnel. The
+// key is a function of the client VKEY, the published directory and the URL
+// prefix, so the server can bind the target before the NPC reports anything.
+func fileTunnelTarget(client *file.Client, localPath, stripPre string) (string, error) {
+	if client == nil {
+		return "", errors.New("所属客户端无效")
+	}
+	client.RLock()
+	vkey := client.VerifyKey
+	client.RUnlock()
+	key := file.FileAccessKey(vkey, localPath, stripPre)
+	if key == "" {
+		return "", errors.New("文件访问通道键生成失败，请检查客户端验证密钥")
+	}
+	return file.FileAccessTargetPrefix + key, nil
+}
+
+// parseTunnelFileAuth reads the optional file-access credentials. A blank field
+// keeps the stored value; clear_file_auth=1 removes it.
+func parseTunnelFileAuth(s *IndexController, current *file.Tunnel) (string, error) {
+	if s == nil || s.Ctx == nil || s.Ctx.Request == nil {
+		if current != nil {
+			current.RLock()
+			value := current.FileAuth
+			current.RUnlock()
+			return value, nil
+		}
+		return "", nil
+	}
+	return parseTunnelFileAuthRequest(s.Ctx.Request, current)
+}
+
+func parseTunnelFileAuthRequest(request *http.Request, current *file.Tunnel) (string, error) {
+	value := ""
+	if current != nil {
+		current.RLock()
+		value = current.FileAuth
+		current.RUnlock()
+	}
+	if request == nil {
+		return value, nil
+	}
+	if err := request.ParseForm(); err != nil {
+		return "", errors.New("读取文件访问认证设置失败")
+	}
+	if strings.EqualFold(strings.TrimSpace(request.FormValue("clear_file_auth")), "1") ||
+		strings.EqualFold(strings.TrimSpace(request.FormValue("clear_file_auth")), "true") {
+		return "", nil
+	}
+	if _, submitted := request.Form["file_auth"]; !submitted {
+		return value, nil
+	}
+	candidate, err := file.NormalizeFileAuth(request.FormValue("file_auth"))
+	if err != nil {
+		return "", err
+	}
+	if candidate == "" {
+		return value, nil
+	}
+	return candidate, nil
+}
+
+// parseTunnelFilePermissions reads the four file-access permission checkboxes.
+// The file_perms_submitted marker distinguishes "the form was rendered with
+// every box unchecked" from "the caller did not send the controls at all"
+// (legacy forms and API callers), so an edit never silently drops permissions.
+func parseTunnelFilePermissions(request *http.Request, current *file.Tunnel) (file.FilePermissions, bool, error) {
+	if request == nil {
+		if current != nil {
+			return current.FilePermissions(), false, nil
+		}
+		return file.FilePermissions{Read: true}, false, nil
+	}
+	if err := request.ParseForm(); err != nil {
+		return file.FilePermissions{}, false, errors.New("读取文件访问权限失败")
+	}
+	if _, submitted := request.Form["file_perms_submitted"]; !submitted {
+		if current != nil {
+			return current.FilePermissions(), false, nil
+		}
+		return file.FilePermissions{Read: true}, false, nil
+	}
+	perm := file.FilePermissions{
+		Read:   formChecked(request, "file_perm_read"),
+		Upload: formChecked(request, "file_perm_upload"),
+		Delete: formChecked(request, "file_perm_delete"),
+		Modify: formChecked(request, "file_perm_modify"),
+	}
+	if !perm.Any() {
+		return perm, true, errors.New("至少开启一项文件访问权限")
+	}
+	return perm, true, nil
+}
+
+func formChecked(request *http.Request, key string) bool {
+	if request == nil {
+		return false
+	}
+	for _, value := range request.Form[key] {
+		if value == "1" || strings.EqualFold(value, "true") || strings.EqualFold(value, "on") {
+			return true
+		}
+	}
+	return false
+}
+
 func copyHealthConfig(dst *file.Health, src *file.Health) {
 	if dst == nil {
 		return
@@ -1038,6 +1211,10 @@ func refreshHealthConfig(clientIDs ...int) {
 		}
 		seen[clientID] = struct{}{}
 		_ = server.Bridge.RequestClientHealthConfig(clientID)
+		// File-access tasks travel on the same control channel and follow the
+		// same best-effort contract: an offline or legacy client keeps its
+		// npc.conf tasks and receives the list on a later connection.
+		_ = server.Bridge.RequestClientFileTasks(clientID)
 	}
 }
 
@@ -1468,6 +1645,16 @@ func (s *IndexController) Add() {
 			s.AjaxErr("混合代理 Basic 认证无效: " + proxyAuthErr.Error())
 			return
 		}
+		fileAuth, fileAuthErr := parseTunnelFileAuth(s, nil)
+		if fileAuthErr != nil {
+			s.AjaxErr("文件访问认证无效: " + fileAuthErr.Error())
+			return
+		}
+		filePerms, _, filePermErr := parseTunnelFilePermissions(s.Ctx.Request, nil)
+		if filePermErr != nil {
+			s.AjaxErr("文件访问权限无效: " + filePermErr.Error())
+			return
+		}
 		if file.HealthConfigEnabled(&health) && tunnelMode != "tcp" {
 			s.AjaxErr("健康检查目前仅支持 TCP 隧道")
 			return
@@ -1488,6 +1675,11 @@ func (s *IndexController) Add() {
 			Remark:         s.getEscapeString("remark"),
 			Password:       s.getEscapeString("password"),
 			ProxyAuth:      proxyAuth,
+			FileAuth:       fileAuth,
+			FilePermRead:   filePerms.Read,
+			FilePermUpload: filePerms.Upload,
+			FilePermDelete: filePerms.Delete,
+			FilePermModify: filePerms.Modify,
 			TargetType:     normalizeTargetType(s.GetString("target_type")),
 			LocalPath:      s.getEscapeString("local_path"),
 			StripPre:       s.getEscapeString("strip_pre"),
@@ -1522,6 +1714,16 @@ func (s *IndexController) Add() {
 		if !s.IsAdmin() && !isAllowedClient(t.Client.Id, s.GetAllowedClientIds()) {
 			s.AjaxErr("permission denied")
 			return
+		}
+		if t.Mode == "file" {
+			// Bind the channel key immediately so the listener has a usable
+			// target even before the NPC reports its file channel.
+			fileTarget, targetErr := fileTunnelTarget(t.Client, t.LocalPath, t.StripPre)
+			if targetErr != nil {
+				s.AjaxErr(targetErr.Error())
+				return
+			}
+			t.Target = &file.Target{TargetStr: fileTarget}
 		}
 		if !s.IsAdmin() {
 			if reached, userID := clientTunnelLimitReached(t.Client); reached {
@@ -1579,6 +1781,7 @@ func (s *IndexController) Copy() {
 	oldRemark := oldTask.Remark
 	oldPassword := oldTask.Password
 	oldProxyAuth := oldTask.ProxyAuth
+	oldFileAuth := oldTask.FileAuth
 	oldLocalPath := oldTask.LocalPath
 	oldStripPre := oldTask.StripPre
 	oldProtoVersion := oldTask.ProtoVersion
@@ -1621,6 +1824,7 @@ func (s *IndexController) Copy() {
 			Remark:         oldRemark,
 			Password:       oldPassword,
 			ProxyAuth:      oldProxyAuth,
+			FileAuth:       oldFileAuth,
 			LocalPath:      oldLocalPath,
 			StripPre:       oldStripPre,
 			ProtoVersion:   oldProtoVersion,
@@ -1721,6 +1925,13 @@ func (s *IndexController) Edit() {
 			s.Data["BlackIpList"] = strings.Join(t.BlackIpList, "\r\n")
 			s.Data["WhiteIpList"] = strings.Join(t.WhiteIpList, "\r\n")
 			s.Data["proxyAuthConfigured"] = file.BasicAuthConfigured(t.ProxyAuth)
+			s.Data["fileAuthConfigured"] = file.BasicAuthConfigured(t.FileAuth)
+			s.Data["filePerms"] = file.NormalizeFilePermissions(file.FilePermissions{
+				Read:   t.FilePermRead,
+				Upload: t.FilePermUpload,
+				Delete: t.FilePermDelete,
+				Modify: t.FilePermModify,
+			})
 			tunnelMode = normalizedTunnelMode(t.Mode)
 			if tunnelMode == "httpProxy" || tunnelMode == "socks5" {
 				// Legacy proxy records are edited through the unified form. Saving
@@ -1877,6 +2088,16 @@ func (s *IndexController) Edit() {
 				s.AjaxErr("混合代理 Basic 认证无效: " + proxyAuthErr.Error())
 				return
 			}
+			desiredFileAuth, fileAuthErr := parseTunnelFileAuth(s, t)
+			if fileAuthErr != nil {
+				s.AjaxErr("文件访问认证无效: " + fileAuthErr.Error())
+				return
+			}
+			desiredFilePerms, _, filePermErr := parseTunnelFilePermissions(s.Ctx.Request, t)
+			if filePermErr != nil {
+				s.AjaxErr("文件访问权限无效: " + filePermErr.Error())
+				return
+			}
 			desiredTargetValue := s.getEscapeString("target")
 			if err := validateBridgeTargetPermission(s.IsAdmin(), desiredTargetValue); err != nil {
 				s.AjaxErr(err.Error())
@@ -1903,6 +2124,11 @@ func (s *IndexController) Edit() {
 				Target:         desiredTarget,
 				Password:       s.getEscapeString("password"),
 				ProxyAuth:      desiredProxyAuth,
+				FileAuth:       desiredFileAuth,
+				FilePermRead:   desiredFilePerms.Read,
+				FilePermUpload: desiredFilePerms.Upload,
+				FilePermDelete: desiredFilePerms.Delete,
+				FilePermModify: desiredFilePerms.Modify,
 				TargetType:     desiredTargetType,
 				LocalPath:      s.getEscapeString("local_path"),
 				ProtoVersion:   s.getEscapeString("proto_version"),
@@ -1914,6 +2140,17 @@ func (s *IndexController) Edit() {
 				Flow:           file.NewFlow(),
 				RateLimits:     file.RateLimits{UploadLimit: desiredUploadLimit, DownloadLimit: desiredDownloadLimit},
 				RegisteredOnly: desiredRegisteredOnly,
+			}
+			if desiredMode == "file" {
+				// Keep the channel key in sync with the directory, prefix and
+				// owning client; a stale key would leave the listener without a
+				// reachable file channel after an edit.
+				fileTarget, targetErr := fileTunnelTarget(desiredClient, replacement.LocalPath, replacement.StripPre)
+				if targetErr != nil {
+					s.AjaxErr(targetErr.Error())
+					return
+				}
+				replacement.Target = &file.Target{TargetStr: fileTarget}
 			}
 			if desiredMode == "mixProxy" && mixSubmitted {
 				replacement.HttpProxy = mixHTTP

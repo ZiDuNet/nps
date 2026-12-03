@@ -14,6 +14,11 @@ type tunnelEditFields struct {
 	target         *Target
 	password       string
 	proxyAuth      string
+	fileAuth       string
+	filePermRead   bool
+	filePermUpload bool
+	filePermDelete bool
+	filePermModify bool
 	remark         string
 	targetType     string
 	localPath      string
@@ -64,6 +69,11 @@ func snapshotTunnelReplacement(edit, stored *Tunnel) *Tunnel {
 		Target:             target,
 		Password:           edit.Password,
 		ProxyAuth:          edit.ProxyAuth,
+		FileAuth:           edit.FileAuth,
+		FilePermRead:       edit.FilePermRead,
+		FilePermUpload:     edit.FilePermUpload,
+		FilePermDelete:     edit.FilePermDelete,
+		FilePermModify:     edit.FilePermModify,
 		Remark:             edit.Remark,
 		TargetType:         edit.TargetType,
 		LocalPath:          edit.LocalPath,
@@ -112,6 +122,11 @@ func snapshotTunnelEdit(t *Tunnel) tunnelEditFields {
 		target:         t.Target,
 		password:       t.Password,
 		proxyAuth:      t.ProxyAuth,
+		fileAuth:       t.FileAuth,
+		filePermRead:   t.FilePermRead,
+		filePermUpload: t.FilePermUpload,
+		filePermDelete: t.FilePermDelete,
+		filePermModify: t.FilePermModify,
 		remark:         t.Remark,
 		targetType:     t.TargetType,
 		localPath:      t.LocalPath,
@@ -153,6 +168,11 @@ func restoreTunnelEdit(t *Tunnel, fields tunnelEditFields) {
 	t.Target = fields.target
 	t.Password = fields.password
 	t.ProxyAuth = fields.proxyAuth
+	t.FileAuth = fields.fileAuth
+	t.FilePermRead = fields.filePermRead
+	t.FilePermUpload = fields.filePermUpload
+	t.FilePermDelete = fields.filePermDelete
+	t.FilePermModify = fields.filePermModify
 	t.Remark = fields.remark
 	t.TargetType = fields.targetType
 	t.LocalPath = fields.localPath
@@ -196,6 +216,11 @@ func applyTunnelEdit(stored, edit *Tunnel) tunnelEditFields {
 	stored.Target = next.target
 	stored.Password = next.password
 	stored.ProxyAuth = next.proxyAuth
+	stored.FileAuth = next.fileAuth
+	stored.FilePermRead = next.filePermRead
+	stored.FilePermUpload = next.filePermUpload
+	stored.FilePermDelete = next.filePermDelete
+	stored.FilePermModify = next.filePermModify
 	stored.Remark = next.remark
 	stored.TargetType = next.targetType
 	stored.LocalPath = next.localPath

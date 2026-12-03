@@ -14,6 +14,9 @@
                         <a href="{{.web_base_url}}/client/add" class="btn btn-primary dim">
                             <i class="fa fa-fw fa-lg fa-plus"></i> <span langtag="word-add"></span>
                         </a>
+                        <button type="button" onclick="batchDelete('{{.web_base_url}}/client/del')" class="btn btn-outline btn-danger">
+                            <i class="fa fa-trash" aria-hidden="true"></i> <span data-i18n-zh="批量删除" data-i18n-en="Delete selected">批量删除</span>
+                        </button>
                         {{if .accountQuota.Visible}}
                         <span class="client-list-quota" role="status">
                             <i class="fa fa-desktop" aria-hidden="true"></i>
@@ -87,6 +90,13 @@
 <script>
     /* Remote table backed by server-side pagination and search. */
     var clientListCardView = window.matchMedia && window.matchMedia('(max-width: 1180px)').matches;
+    function clientShortTime(value) {
+        var raw = String(value || '').trim();
+        if (!raw) return '';
+        var match = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+        if (!match) return raw;
+        return match[2] + '-' + match[3] + ' ' + match[4] + ':' + match[5];
+    }
     var clientListCompact = !clientListCardView && window.matchMedia && window.matchMedia('(min-width: 992px) and (max-width: 1599px)').matches;
 
     function clientUnlimitedText() {
@@ -396,6 +406,7 @@
                 + '<div class="client-detail__grid">'
                 + kv('<span langtag="word-createtime"></span>', text(row.CreateTime, '-'))
                 + kv('<span langtag="word-lastonlinetime"></span>', text(row.LastOnlineTime, '-'))
+                + kv(english ? 'Last offline' : '最近离线', text(row.LastOfflineTime, '-'))
                 + kv(english ? 'Client expiry' : '客户端有效期', configuredExpiry)
                 + kv(english ? 'Effective expiry' : '实际有效期', effectiveExpiry)
                 + '</div></section>'
@@ -408,6 +419,11 @@
         },
         //表格的列
         columns: [
+            {
+                checkbox: true,
+                align: 'center',
+                valign: 'middle'
+            },
             {
                 field: 'Id',//域值
                 title: '<span langtag="word-id"></span>',//标题
@@ -553,6 +569,18 @@
                 }
             },
             {
+                field: 'CreateTime',
+                title: '<span data-i18n-zh="添加时间" data-i18n-en="Created">添加时间</span>',
+                halign: 'center',
+                class: 'client-list__create-time',
+                visible: !clientListCompact,
+                formatter: function (value) {
+                    var raw = String(value || '').trim();
+                    if (!raw) return '-';
+                    return '<span title="' + npsEscapeHtml(raw) + '">' + npsEscapeHtml(clientShortTime(raw)) + '</span>';
+                }
+            },
+            {
                 field: 'Status',//域值
                 title: '<span langtag="word-status"></span>',//内容
                 align: 'center',
@@ -581,7 +609,12 @@
                             : '';
                         return '<span class="client-connection-state client-connection-state--online"><span class="client-connection-badge"><span langtag="word-online"></span></span>' + protocol + '</span>'
                     } else {
-                        return '<span class="client-connection-state client-connection-state--offline"><span class="client-connection-badge"><span langtag="word-offline"></span></span></span>'
+                        var offlineRaw = String(row.LastOfflineTime || '').trim();
+                        var offlineText = clientShortTime(offlineRaw);
+                        var offlineLine = offlineText
+                            ? '<span class="client-connection-time" title="' + npsEscapeHtml((npsIsEnglish() ? 'Last offline: ' : '离线时间：') + offlineRaw) + '">' + npsEscapeHtml(offlineText) + '</span>'
+                            : '';
+                        return '<span class="client-connection-state client-connection-state--offline"><span class="client-connection-badge"><span langtag="word-offline"></span></span>' + offlineLine + '</span>'
                     }
                 }
             },

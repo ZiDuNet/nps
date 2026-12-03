@@ -651,7 +651,19 @@ type Tunnel struct {
 	// this HTTP forward proxy or SOCKS5 listener. It is stored as newline-
 	// separated username:password entries, matching Host.Auth.
 	ProxyAuth string
-	Remark    string
+	// FileAuth optionally protects a file-access listener with HTTP Basic
+	// authentication. It uses the same newline-separated username:password
+	// format as ProxyAuth and is enforced by the NPC that serves the directory,
+	// because the file channel is a raw mux stream.
+	FileAuth string
+	// FilePerm* control what a published file-access directory allows. They are
+	// pushed to the NPC with the task and enforced there; the server never
+	// handles the raw file requests.
+	FilePermRead   bool
+	FilePermUpload bool
+	FilePermDelete bool
+	FilePermModify bool
+	Remark         string
 	// TargetType selects the protocol for secret/P2P visitors: tcp (default),
 	// udp, or all. TCP targets use stream forwarding while UDP targets use
 	// length-framed datagrams so packet boundaries survive the Bridge.
@@ -675,6 +687,37 @@ type Tunnel struct {
 	// client before a connection is opened.
 	RegisteredOnly bool
 	sync.RWMutex
+}
+
+// FilePermissions returns a snapshot of the directory operations this tunnel
+// allows. Legacy records with no flags fall back to read-only.
+func (t *Tunnel) FilePermissions() FilePermissions {
+	if t == nil {
+		return FilePermissions{Read: true}
+	}
+	t.RLock()
+	perm := FilePermissions{
+		Read:   t.FilePermRead,
+		Upload: t.FilePermUpload,
+		Delete: t.FilePermDelete,
+		Modify: t.FilePermModify,
+	}
+	t.RUnlock()
+	return NormalizeFilePermissions(perm)
+}
+
+// SetFilePermissions installs the operator-selected directory operations.
+func (t *Tunnel) SetFilePermissions(perm FilePermissions) {
+	if t == nil {
+		return
+	}
+	perm = NormalizeFilePermissions(perm)
+	t.Lock()
+	t.FilePermRead = perm.Read
+	t.FilePermUpload = perm.Upload
+	t.FilePermDelete = perm.Delete
+	t.FilePermModify = perm.Modify
+	t.Unlock()
 }
 
 const (
@@ -880,9 +923,28 @@ type MultiAccount struct {
 	AccountMap map[string]string // multi account and pwd
 }
 
+// SetTargetStr replaces the configured backends and drops the derived list so
+// the next lookup rebuilds it. Callers that mutate a live target in place must
+// use this instead of assigning TargetStr directly.
+func (s *Target) SetTargetStr(value string) {
+	if s == nil {
+		return
+	}
+	s.Lock()
+	s.TargetStr = value
+	s.TargetArr = nil
+	s.nowIndex = -1
+	s.Unlock()
+}
+
 func (s *Target) GetRandomTarget() (string, error) {
 	s.Lock()
-	if s.TargetArr == nil {
+	// Persisted records may carry an empty (but non-nil) TargetArr after the
+	// target string is written later, for example when a file-access key is
+	// bound to a tunnel that was created from the Web panel. Rebuild the
+	// derived list whenever it is empty so a restart cannot pin the tunnel to
+	// "all inward-bending targets are offline".
+	if len(s.TargetArr) == 0 {
 		arr := strings.Split(s.TargetStr, "\n")
 		s.TargetArr = make([]string, 0, len(arr))
 		for _, v := range arr {

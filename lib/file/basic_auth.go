@@ -47,6 +47,28 @@ func BasicAuthConfigured(value string) bool {
 	return err == nil && len(accounts) > 0
 }
 
+// NormalizeFileAuth canonicalises the credential list used to protect a
+// file-access listener. An empty value disables authentication; any other
+// value must parse as one or more username:password lines.
+func NormalizeFileAuth(value string) (string, error) {
+	value = strings.ReplaceAll(value, "\r\n", "\n")
+	value = strings.ReplaceAll(value, "\r", "\n")
+	lines := make([]string, 0, 4)
+	for _, line := range strings.Split(value, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) == 0 {
+		return "", nil
+	}
+	normalized := strings.Join(lines, "\n")
+	if _, err := ParseBasicAuth(normalized); err != nil {
+		return "", err
+	}
+	return normalized, nil
+}
+
 // CheckBasicAuth accepts the normal Authorization header and the legacy
 // Proxy-Authorization header so host rules work for reverse and forward
 // proxy callers alike.

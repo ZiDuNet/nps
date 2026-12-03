@@ -235,6 +235,19 @@
                     return userTableText(userUnlimitedQuotaText());
                 }
             },
+            {
+                field: 'CreateTime',
+                title: '<span title="账号注册时间" data-i18n-zh="注册时间" data-i18n-en="Registered">注册时间</span>',
+                halign: 'center',
+                class: 'user-list__created',
+                width: '104px',
+                formatter: function(value) {
+                    var raw = String(value || '').trim();
+                    if (!raw) return userTableText('-');
+                    var date = raw.length >= 10 ? raw.slice(0, 10) : raw;
+                    return '<span title="' + userTableText(raw) + '">' + userTableText(date) + '</span>';
+                }
+            },
             { field: 'ExpireTime', title: '<span title="账号有效期" data-i18n-zh="有效期" data-i18n-en="Expiration">有效期</span>', halign: 'center', class: 'user-list__expiry', width: '96px', formatter: function(value) { return userTableText(value || userUnlimitedText()); } },
             {
                 field: 'Status',

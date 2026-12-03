@@ -75,3 +75,21 @@ func TestKeyedFileReleaseBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteFileTaskReleaseBoundary(t *testing.T) {
+	for _, test := range []struct {
+		release string
+		want    bool
+	}{
+		{release: "1.1.56", want: false},
+		{release: "1.1.57", want: false},
+		{release: "1.1.58", want: true},
+		{release: "1.2.0", want: true},
+		{release: "dev", want: false},
+		{release: "", want: false},
+	} {
+		if got := SupportsRemoteFileTasks(test.release); got != test.want {
+			t.Errorf("SupportsRemoteFileTasks(%q) = %t, want %t", test.release, got, test.want)
+		}
+	}
+}

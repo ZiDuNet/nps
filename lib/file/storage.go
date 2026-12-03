@@ -1005,6 +1005,20 @@ func loadTunnelsFromEntities(jsonDb *JsonDb, rows map[int]json.RawMessage) error
 		if tunnel.MaxConn < 0 {
 			tunnel.MaxConn = 0
 		}
+		// Legacy file shares predate the permission flags; keep them readable
+		// so the panel and the pushed task agree on the effective policy.
+		if tunnel.Mode == "file" {
+			perm := NormalizeFilePermissions(FilePermissions{
+				Read:   tunnel.FilePermRead,
+				Upload: tunnel.FilePermUpload,
+				Delete: tunnel.FilePermDelete,
+				Modify: tunnel.FilePermModify,
+			})
+			tunnel.FilePermRead = perm.Read
+			tunnel.FilePermUpload = perm.Upload
+			tunnel.FilePermDelete = perm.Delete
+			tunnel.FilePermModify = perm.Modify
+		}
 		tunnel.Flow.NormalizeLegacyAccounting()
 		tunnel.SetRateLimits(tunnel.UploadLimit, tunnel.DownloadLimit)
 		tunnel.CurrentConnections = 0

@@ -49,36 +49,39 @@ func clientRateLimitBps(s *ClientController) (int64, error) {
 }
 
 type clientListRow struct {
-	Id                  int
-	UserId              int
-	UserName            string
-	UserRemark          string
-	VerifyKey           string
-	Addr                string
-	LocalAddr           string
-	Remark              string
-	Status              bool
-	IsConnect           bool
-	RateLimit           int64
-	RateLimitMbps       string
-	Flow                clientListFlow
-	Rate                clientListRate
-	NoStore             bool
-	MaxConn             int
-	NowConn             int32
-	ConfigConnAllow     bool
-	MaxTunnelNum        int
-	Version             string
-	CanRemoteUpdate     bool
-	WebUserName         string
-	WebPasswordSet      bool
-	BasicUserName       string
-	BasicPasswordSet    bool
-	BlackIpList         []string
-	WhiteIpList         []string
-	IpListPriority      int
-	CreateTime          string
-	LastOnlineTime      string
+	Id               int
+	UserId           int
+	UserName         string
+	UserRemark       string
+	VerifyKey        string
+	Addr             string
+	LocalAddr        string
+	Remark           string
+	Status           bool
+	IsConnect        bool
+	RateLimit        int64
+	RateLimitMbps    string
+	Flow             clientListFlow
+	Rate             clientListRate
+	NoStore          bool
+	MaxConn          int
+	NowConn          int32
+	ConfigConnAllow  bool
+	MaxTunnelNum     int
+	Version          string
+	CanRemoteUpdate  bool
+	WebUserName      string
+	WebPasswordSet   bool
+	BasicUserName    string
+	BasicPasswordSet bool
+	BlackIpList      []string
+	WhiteIpList      []string
+	IpListPriority   int
+	CreateTime       string
+	LastOnlineTime   string
+	// LastOfflineTime is the end of the most recent session. It stays empty
+	// while that session is still connected, so the list can hide it online.
+	LastOfflineTime     string
 	ConnectionHistory   []file.ConnectionEvent
 	RegisteredOnly      bool
 	RegisterKeySet      bool
@@ -465,6 +468,11 @@ func newClientListRows(clients []*file.Client) []*clientListRow {
 		}
 		client.RUnlock()
 		row.ConnectionHistory = client.ConnectionHistorySnapshot()
+		if count := len(row.ConnectionHistory); count > 0 {
+			// Only the newest session may describe the current offline state;
+			// an older event would misreport when the client is online again.
+			row.LastOfflineTime = row.ConnectionHistory[count-1].OfflineTime
+		}
 		if userID > 0 {
 			if user, err := file.GetDb().GetUser(userID); err == nil && user != nil {
 				user.RLock()
@@ -1209,6 +1217,18 @@ func (s *ClientController) Edit() {
 		ownerID, remark := c.UserId, c.Remark
 		c.RUnlock()
 		s.auditMutation("client.update", "client", id, ownerID, "", nil, map[string]string{"remark": remark})
+		if server.Bridge != nil {
+			c.RLock()
+			configConnAllow := c.ConfigConnAllow
+			c.RUnlock()
+			if configConnAllow {
+				_ = server.Bridge.RequestClientFileTasks(id)
+			} else {
+				// Delivery was switched off: stop panel-published directories so
+				// they do not keep serving after the permission is revoked.
+				_ = server.Bridge.StopClientFileTasks(id)
+			}
+		}
 		s.AjaxOk("save success")
 	}
 }

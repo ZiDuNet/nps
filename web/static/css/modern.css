@@ -947,6 +947,7 @@ h3.ibox-title { display: block; min-height: 0; }
 .client-detail__command-version { margin-left: 4px; vertical-align: 1px; }
 .client-connection-state { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; }
 .client-connection-protocol { color: var(--nps-muted); font-size: 10px; font-weight: 650; line-height: 1.2; white-space: nowrap; }
+.client-connection-time { color: var(--nps-muted); font-size: 9px; font-weight: 650; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .host-detail__item--wide, .tunnel-detail__item--wide { grid-column: 1 / -1; }
 .host-detail__code, .tunnel-detail__code {
     display: block;

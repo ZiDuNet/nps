@@ -25,7 +25,7 @@
 | SOCKS5 | 通用代理访问内网资源 | `mode=socks5` |
 | Secret 私密代理 | 不固定占用公网端口的受密码保护连接 | `mode=secret`，访问端以 `-local_type=secret` 启动 NPC |
 | P2P | 尝试让访问端与内网端直连 | `mode=p2p`，需要 `p2p_ip`、`p2p_port` 和 NAT 条件 |
-| 文件访问 | 将客户端本地目录通过 HTTP 暴露 | `mode=file`，配置 `local_path` 与 `strip_pre` |
+| 文件访问 | 将客户端本地目录以只读网页发布，可加 Basic 认证 | Web 面板新增，或 `mode=file` 配置 `local_path`、`strip_pre`、`auth` |
 
 各模式的端口、命令和限制说明见[隧道模式](../tunnel.md)。普通 TCP/UDP/HTTP/SOCKS5/文件隧道占用服务端端口；域名代理使用统一 HTTP(S) 入口；Secret 与 P2P 在访问端本地监听端口。
 

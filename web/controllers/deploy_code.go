@@ -588,14 +588,26 @@ func deployCodeRemark(code *file.DeployCode, hostname string) string {
 	code.RLock()
 	remark := code.Remark
 	code.RUnlock()
-	if strings.TrimSpace(remark) != "" {
-		return remark
+
+	remark = sanitizeDeployRemark(remark)
+	host := sanitizeDeployRemark(hostname)
+
+	// Keep both the operator's remark and the machine hostname so a deployment
+	// is traceable back to the code that created it and to the box it runs on:
+	// "🔴remark_hostname" with a remark, otherwise "🔴hostname". The marker
+	// makes auto-deployed clients easy to spot in the list.
+	name := remark
+	if host != "" {
+		if name != "" {
+			name += "_" + host
+		} else {
+			name = host
+		}
 	}
-	name := sanitizeDeployRemark(hostname)
 	if name == "" {
-		return "自动部署客户端"
+		name = "自动部署客户端"
 	}
-	return name
+	return sanitizeDeployRemark("🔴" + name)
 }
 
 // pickDeployEndpoint prefers a plain TCP bridge listener because the generated

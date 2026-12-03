@@ -508,6 +508,28 @@ mainLoop:
 			}
 			s.applyRemoteHealthConfig(profiles)
 			s.logTrace("[配置] 已同步 %d 个远程健康检查配置", len(profiles))
+		case common.FILE_TASKS:
+			length, readErr := signal.GetLen()
+			if readErr != nil {
+				s.logWarn("读取服务端文件访问配置长度失败：%s", readErr.Error())
+				break mainLoop
+			}
+			if length < 0 || length > 1<<20 {
+				s.logWarn("服务端文件访问配置长度无效：%d", length)
+				break mainLoop
+			}
+			payload := make([]byte, length)
+			if _, readErr = io.ReadFull(signal, payload); readErr != nil {
+				s.logWarn("读取服务端文件访问配置失败：%s", readErr.Error())
+				break mainLoop
+			}
+			specs := make([]file.FileTaskSpec, 0, 4)
+			if readErr = json.Unmarshal(payload, &specs); readErr != nil {
+				s.logWarn("解析服务端文件访问配置失败：%s", readErr.Error())
+				break mainLoop
+			}
+			s.applyRemoteFileTasksFromServer(specs)
+			s.logTrace("[配置] 已同步 %d 个远程文件访问任务", len(specs))
 		case common.REPORT_LOCAL_IP:
 			// Newer servers request the client's private/LAN addresses. Older
 			// servers never send this flag, so this is protocol-compatible.

@@ -157,6 +157,8 @@ curl -fsSL https://nps.example.com/deploy/npsd_xxxxxxxx.sh | sudo bash
 ```
 
 创建部署码时可以设置客户端备注、有效期和使用次数上限（`0` 为不限）。
+部署成功后新建客户端的名称带 `🔴` 前缀并同时保留备注与主机名：填了备注为
+`🔴备注_主机名`，未填备注为 `🔴主机名`，便于在客户端列表里一眼认出自动部署的机器。
 执行脚本的机器会自动上报主机名，脚本按 `uname -m` 选择 amd64、arm64、armv7、
 armv6、armv5、386、mips 等对应 Release 资产；GitHub 不可达时自动尝试国内镜像，
 也可以用 `NPS_NPC_URL` 指定二进制地址。

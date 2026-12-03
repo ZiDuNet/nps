@@ -669,6 +669,65 @@ func TestLoadSQLiteRejectsCorruptAuthoritativeEntities(t *testing.T) {
 	})
 }
 
+func TestLoadTunnelsNormalizesFileSharePermissions(t *testing.T) {
+	cases := []struct {
+		name  string
+		extra map[string]any
+		want  FilePermissions
+	}{
+		{
+			name: "legacy record defaults to read only",
+			want: FilePermissions{Read: true},
+		},
+		{
+			name:  "upload only is preserved",
+			extra: map[string]any{"FilePermUpload": true},
+			want:  FilePermissions{Upload: true},
+		},
+		{
+			name:  "explicit permissions are preserved",
+			extra: map[string]any{"FilePermRead": true, "FilePermDelete": true, "FilePermModify": true},
+			want:  FilePermissions{Read: true, Delete: true, Modify: true},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := NewJsonDb(t.TempDir())
+			db.Clients.Store(5, &Client{Id: 5, VerifyKey: "vkey"})
+			entity := map[string]any{
+				"Id":     1,
+				"Mode":   "file",
+				"Client": map[string]any{"Id": 5},
+				"Target": map[string]any{"TargetStr": "file://key"},
+			}
+			for key, value := range tc.extra {
+				entity[key] = value
+			}
+			raw, err := json.Marshal(entity)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := loadTunnelsFromEntities(db, map[int]json.RawMessage{1: raw}); err != nil {
+				t.Fatalf("loadTunnelsFromEntities: %v", err)
+			}
+			value, ok := db.Tasks.Load(1)
+			if !ok {
+				t.Fatal("tunnel was not loaded")
+			}
+			tunnel := value.(*Tunnel)
+			got := FilePermissions{
+				Read:   tunnel.FilePermRead,
+				Upload: tunnel.FilePermUpload,
+				Delete: tunnel.FilePermDelete,
+				Modify: tunnel.FilePermModify,
+			}
+			if got != tc.want {
+				t.Fatalf("permissions = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestLoadSQLiteRepairsMissingLegacyClientConfig(t *testing.T) {
 	db := NewJsonDb(t.TempDir())
 	client, _ := json.Marshal(map[string]any{

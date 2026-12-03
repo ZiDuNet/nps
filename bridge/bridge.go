@@ -12,6 +12,7 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -568,6 +569,127 @@ func healthProfilesForClient(clientID int) []file.Health {
 // error after persisting a resource change.
 func (s *Bridge) RequestClientHealthConfig(id int) error {
 	return s.requestClientHealthConfig(id, file.GetDb())
+}
+
+// fileTaskSpecsForClient returns the file-access tasks a client must run. Only
+// enabled tunnels with a usable directory and port are published, and the list
+// is ordered so repeated pushes produce identical payloads.
+func fileTaskSpecsForClient(db *file.DbUtils, clientID int) []file.FileTaskSpec {
+	specs := make([]file.FileTaskSpec, 0, 4)
+	if db == nil || db.JsonDb == nil || clientID <= 0 {
+		return specs
+	}
+	db.JsonDb.Tasks.Range(func(_, value interface{}) bool {
+		task, ok := value.(*file.Tunnel)
+		if !ok || task == nil {
+			return true
+		}
+		task.RLock()
+		mode, enabled, port := task.Mode, task.Status, task.Port
+		localPath, stripPre, auth, remark := task.LocalPath, task.StripPre, task.FileAuth, task.Remark
+		permRead, permUpload, permDelete, permModify := task.FilePermRead, task.FilePermUpload, task.FilePermDelete, task.FilePermModify
+		client, runtime := task.Client, task.NoStore
+		task.RUnlock()
+		// Runtime records come from an NPC that reported its own npc.conf task;
+		// pushing them back would restart a listener the client already owns and
+		// could overwrite locally configured credentials.
+		if mode != "file" || !enabled || runtime || port <= 0 || strings.TrimSpace(localPath) == "" || client == nil {
+			return true
+		}
+		client.RLock()
+		ownerID := client.Id
+		client.RUnlock()
+		if ownerID != clientID {
+			return true
+		}
+		specs = append(specs, file.FileTaskSpec{
+			Id:        task.Id,
+			Port:      port,
+			LocalPath: localPath,
+			StripPre:  stripPre,
+			Auth:      auth,
+			Read:      permRead,
+			Upload:    permUpload,
+			Delete:    permDelete,
+			Modify:    permModify,
+			Remark:    remark,
+		})
+		return true
+	})
+	sort.Slice(specs, func(i, j int) bool { return specs[i].Port < specs[j].Port })
+	return specs
+}
+
+// requestClientFileTasks pushes the effective file-access list to a connected
+// NPC. Clients that are offline, too old, or have remote configuration disabled
+// keep their local npc.conf tasks and receive the list on a later connection.
+func (s *Bridge) requestClientFileTasks(id int, db *file.DbUtils) error {
+	if s == nil {
+		return errors.New("服务端 Bridge 尚未初始化")
+	}
+	client := s.selectSession(id, "signal")
+	if client == nil {
+		return fmt.Errorf("客户端 %d 当前未连接", id)
+	}
+	if !version.SupportsRemoteFileTasks(client.VersionSnapshot()) {
+		return fmt.Errorf("客户端 %d 的 NPC 版本过低，无法远程下发文件任务", id)
+	}
+	record, err := db.GetClient(id)
+	if err != nil || record == nil {
+		return fmt.Errorf("客户端 %d 记录不存在", id)
+	}
+	record.RLock()
+	configConnAllow := record.ConfigConnAllow
+	record.RUnlock()
+	if !configConnAllow {
+		return fmt.Errorf("客户端 %d 未开启配置下发", id)
+	}
+	specs := fileTaskSpecsForClient(db, id)
+	client.mu.Lock()
+	signal := client.signal
+	client.mu.Unlock()
+	if signal == nil || signal.Conn == nil {
+		return fmt.Errorf("客户端 %d 当前未连接", id)
+	}
+	client.sendMu.Lock()
+	defer client.sendMu.Unlock()
+	if _, err := signal.SendInfo(specs, common.FILE_TASKS); err != nil {
+		return fmt.Errorf("发送文件访问任务失败：%w", err)
+	}
+	return nil
+}
+
+// RequestClientFileTasks is the Web/API entry point for the push above.
+func (s *Bridge) RequestClientFileTasks(id int) error {
+	return s.requestClientFileTasks(id, file.GetDb())
+}
+
+// StopClientFileTasks clears every panel-delivered file task. It is used when
+// an administrator disables configuration delivery: the NPC must stop serving
+// directories it no longer owns, while tasks from its own npc.conf stay up.
+func (s *Bridge) StopClientFileTasks(id int) error {
+	if s == nil {
+		return errors.New("服务端 Bridge 尚未初始化")
+	}
+	client := s.selectSession(id, "signal")
+	if client == nil {
+		return fmt.Errorf("客户端 %d 当前未连接", id)
+	}
+	if !version.SupportsRemoteFileTasks(client.VersionSnapshot()) {
+		return nil
+	}
+	client.mu.Lock()
+	signal := client.signal
+	client.mu.Unlock()
+	if signal == nil || signal.Conn == nil {
+		return fmt.Errorf("客户端 %d 当前未连接", id)
+	}
+	client.sendMu.Lock()
+	defer client.sendMu.Unlock()
+	if _, err := signal.SendInfo([]file.FileTaskSpec{}, common.FILE_TASKS); err != nil {
+		return fmt.Errorf("清除文件访问任务失败：%w", err)
+	}
+	return nil
 }
 
 // IsClientConnected reports whether at least one complete MAIN+CHAN session
@@ -2153,6 +2275,11 @@ func (s *Bridge) typeDeal(typeVal string, c *conn.Conn, id int, vs string, trans
 			// connection fail. The next reconnect repeats this synchronization.
 			logs.Trace("[配置] clientId %d 健康检查配置未下发：%v", id, err)
 		}
+		if err := s.RequestClientFileTasks(id); err != nil {
+			// Same contract as the health profiles: legacy or not-yet-enabled
+			// clients keep their npc.conf tasks and get the list later.
+			logs.Trace("[配置] clientId %d 文件访问任务未下发：%v", id, err)
+		}
 		go s.GetHealthFromClient(id, c)
 		logs.Info("[连接] clientId %d 已连接，来源：%s", id, c.Conn.RemoteAddr())
 	case common.WORK_CHAN:
@@ -2823,9 +2950,7 @@ func updateFileTaskTarget(clientID, port int, targetValue string) bool {
 		if ownerID != clientID {
 			return true
 		}
-		target.Lock()
-		target.TargetStr = targetValue
-		target.Unlock()
+		target.SetTargetStr(targetValue)
 		if err := file.GetDb().UpdateTask(task); err != nil {
 			logs.Warn("[文件访问] 保存文件通道键失败：clientId %d port %d: %v", clientID, port, err)
 			return false
@@ -3060,6 +3185,11 @@ loop:
 					tl.TargetType = t.TargetType
 					tl.LocalPath = t.LocalPath
 					tl.StripPre = t.StripPre
+					tl.FileAuth = t.FileAuth
+					tl.FilePermRead = t.FilePermRead
+					tl.FilePermUpload = t.FilePermUpload
+					tl.FilePermDelete = t.FilePermDelete
+					tl.FilePermModify = t.FilePermModify
 					tl.MultiAccount = t.MultiAccount
 					if tl.Mode == "file" {
 						client.RLock()

@@ -1782,6 +1782,9 @@ func (s *DbUtils) newTask(t *Tunnel, bypassUserQuota bool) (err error) {
 	if err := normalizeTunnelProxyAuth(t); err != nil {
 		return err
 	}
+	if err := normalizeTunnelFileAuth(t); err != nil {
+		return err
+	}
 	if t.Mode == "mixProxy" && !t.HttpProxy && !t.Socks5Proxy {
 		t.HttpProxy, t.Socks5Proxy = true, true
 	}
@@ -1880,6 +1883,9 @@ func (s *DbUtils) UpdateTaskWithOwnerChange(t *Tunnel, previousClient *Client, b
 		if err := normalizeTunnelProxyAuth(t); err != nil {
 			return err
 		}
+		if err := normalizeTunnelFileAuth(t); err != nil {
+			return err
+		}
 		t.CompileDestinationACL()
 		if previousClient != nil && t.Client != nil && t.Client.Id != previousClient.Id {
 			if err := s.prepareTunnelOwnerChangeLocked(t, previousClient, bypassUserQuota); err != nil {
@@ -1900,6 +1906,9 @@ func (s *DbUtils) UpdateTaskWithOwnerChange(t *Tunnel, previousClient *Client, b
 		return err
 	}
 	if err := normalizeTunnelProxyAuth(edit); err != nil {
+		return err
+	}
+	if err := normalizeTunnelFileAuth(edit); err != nil {
 		return err
 	}
 	edit.CompileDestinationACL()
@@ -2018,6 +2027,43 @@ func normalizeTunnelProxyAuth(t *Tunnel) error {
 		return err
 	}
 	t.ProxyAuth = value
+	return nil
+}
+
+// normalizeTunnelFileAuth validates the optional Basic credentials and the
+// directory operations of a file-access tunnel. Both are only meaningful in
+// file mode, so they are dropped when a tunnel switches to another mode
+// instead of lingering in the stored record. Legacy file records without any
+// permission flags keep the historical read-only behaviour.
+func normalizeTunnelFileAuth(t *Tunnel) error {
+	if t == nil {
+		return nil
+	}
+	t.Lock()
+	defer t.Unlock()
+	if t.Mode != "file" {
+		t.FileAuth = ""
+		t.FilePermRead = false
+		t.FilePermUpload = false
+		t.FilePermDelete = false
+		t.FilePermModify = false
+		return nil
+	}
+	value, err := NormalizeFileAuth(t.FileAuth)
+	if err != nil {
+		return err
+	}
+	t.FileAuth = value
+	perm := NormalizeFilePermissions(FilePermissions{
+		Read:   t.FilePermRead,
+		Upload: t.FilePermUpload,
+		Delete: t.FilePermDelete,
+		Modify: t.FilePermModify,
+	})
+	t.FilePermRead = perm.Read
+	t.FilePermUpload = perm.Upload
+	t.FilePermDelete = perm.Delete
+	t.FilePermModify = perm.Modify
 	return nil
 }
 

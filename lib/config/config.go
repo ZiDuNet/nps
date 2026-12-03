@@ -430,6 +430,18 @@ func dealTunnel(s string) *file.Tunnel {
 			t.LocalPath = value
 		case "strip_pre":
 			t.StripPre = value
+		case "auth":
+			// Optional Basic credentials for a file-access listener. The same
+			// key is used by host rules; only file mode consumes it here.
+			t.FileAuth = value
+		case "allow_read":
+			t.FilePermRead = common.GetBoolByStr(value)
+		case "allow_upload":
+			t.FilePermUpload = common.GetBoolByStr(value)
+		case "allow_delete":
+			t.FilePermDelete = common.GetBoolByStr(value)
+		case "allow_rename":
+			t.FilePermModify = common.GetBoolByStr(value)
 		case "multi_account":
 			t.MultiAccount = &file.MultiAccount{}
 			if common.FileExists(value) {

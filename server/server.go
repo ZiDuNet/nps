@@ -485,6 +485,45 @@ func stopServer(id int) error {
 }
 
 // add task
+// ensureFileTaskTarget backfills the file channel URI for records written
+// before 1.1.58 (or by an NPC that never reported its channel). The target is
+// derived from the owning client's VKEY plus the published directory, so it can
+// be rebuilt deterministically at any time.
+func ensureFileTaskTarget(t *file.Tunnel, client *file.Client) {
+	if t == nil || client == nil {
+		return
+	}
+	t.RLock()
+	current := ""
+	if t.Target != nil {
+		current = t.Target.TargetStr
+	}
+	localPath, stripPre, runtime := t.LocalPath, t.StripPre, t.NoStore
+	t.RUnlock()
+	// Runtime records are created by the NPC that already knows its channel
+	// key; they are never persisted and must not be rewritten here.
+	if runtime {
+		return
+	}
+	if _, valid := file.ParseFileAccessTarget(current); valid {
+		return
+	}
+	client.RLock()
+	vkey := client.VerifyKey
+	client.RUnlock()
+	key := file.FileAccessKey(vkey, localPath, stripPre)
+	if key == "" {
+		return
+	}
+	target := &file.Target{TargetStr: file.FileAccessTargetPrefix + key}
+	t.Lock()
+	t.Target = target
+	t.Unlock()
+	if err := file.GetDb().UpdateTask(t); err != nil {
+		logs.Warn("[文件访问] 回填通道键失败：隧道 %d：%v", t.Id, err)
+	}
+}
+
 func AddTask(t *file.Tunnel) error {
 	if t == nil {
 		return errors.New("task is nil")
@@ -529,6 +568,12 @@ func addTask(t *file.Tunnel) error {
 		logs.Info("secret task %s start ", remark)
 		RunList.Store(taskID, nil)
 		return nil
+	}
+	if mode == "file" {
+		// Records created before 1.1.58 may still carry an empty target. Bind
+		// the channel key here so an upgraded instance starts serving instead
+		// of reporting every backend as offline until the rule is re-saved.
+		ensureFileTaskTarget(t, client)
 	}
 	if !tool.ServerPortAllowed(port, mode) {
 		return errors.New("The port cannot be opened because it may has been occupied or is no longer allowed.")

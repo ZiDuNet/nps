@@ -160,6 +160,8 @@ func TestManagementListsExposeBatchLifecycleActions(t *testing.T) {
 		{name: "client", path: "../views/client/list.html", markers: []string{
 			"batchResourceAction('{{.web_base_url}}/client/changestatus', {status: 1}",
 			"batchResourceAction('{{.web_base_url}}/client/changestatus', {status: 0}",
+			"batchDelete('{{.web_base_url}}/client/del')",
+			"checkbox: true,",
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -218,7 +220,7 @@ func TestTunnelFormTemplatesExposeTypeSpecificFields(t *testing.T) {
 		"mixProxy": `mixProxy: ["client_id", "server_ip", "port", "registered_only", "acl", "mix_proxy", "proxy_auth", "dest_acl_mode", "dest_acl_rules", "max_conn", "flow_limit", "upload_limit", "download_limit"]`,
 		"secret":   `secret: ["client_id", "server_ip", "target_type", "target", "password", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit"]`,
 		"p2p":      `p2p: ["client_id", "server_ip", "target_type", "target", "password", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit"]`,
-		"file":     `file: ["client_id", "server_ip", "port", "local_path", "strip_pre", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit"]`,
+		"file":     `file: ["client_id", "server_ip", "port", "local_path", "strip_pre", "file_auth", "file_perms", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit"]`,
 	}
 	editExpected := map[string]string{
 		"tcp":      `tcp: ["client_id", "server_ip", "port", "target", "local_proxy", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit", "proto_version", "health_check_type", "health_check_target", "health_check_timeout", "health_max_failed", "health_check_interval", "health_http_url"]`,
@@ -226,7 +228,7 @@ func TestTunnelFormTemplatesExposeTypeSpecificFields(t *testing.T) {
 		"mixProxy": `mixProxy: ["client_id", "server_ip", "port", "registered_only", "acl", "mix_proxy", "proxy_auth", "dest_acl_mode", "dest_acl_rules", "max_conn", "flow_limit", "upload_limit", "download_limit"]`,
 		"secret":   `secret: ["client_id", "server_ip", "target_type", "target", "password", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit"]`,
 		"p2p":      `p2p: ["client_id", "server_ip", "target_type", "target", "password", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit"]`,
-		"file":     `file: ["client_id", "server_ip", "port", "local_path", "strip_pre", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit"]`,
+		"file":     `file: ["client_id", "server_ip", "port", "local_path", "strip_pre", "file_auth", "file_perms", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit"]`,
 	}
 
 	tests := []struct {

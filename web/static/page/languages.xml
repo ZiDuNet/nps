@@ -299,8 +299,8 @@
 		<en-US>Configuration information</en-US>
 	</lang>
 	<lang id="word-connectbyconfig">
-		<zh-CN>允许客户端通过配置文件连接</zh-CN>
-		<en-US>Allow client connect by config file</en-US>
+		<zh-CN>允许客户端配置下发（配置文件 / 面板）</zh-CN>
+		<en-US>Allow configuration delivery (config file / panel)</en-US>
 	</lang>
 	<lang id="word-connectionport">
 		<zh-CN>客户端连接端口</zh-CN>

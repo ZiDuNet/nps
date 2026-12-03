@@ -159,6 +159,35 @@
                             <span class="help-block" data-i18n-zh="文件访问时从请求路径中去掉的前缀；留空表示保留完整路径。" data-i18n-en="Prefix removed from the request path in file access mode; leave empty to keep the full path.">文件访问时从请求路径中去掉的前缀；留空表示保留完整路径。</span>
                         </div>
                     </div>
+                    <div class="form-group form-group--wide" data-tunnel-field="file_auth">
+                        <label class="form-label font-bold" for="tunnel-file-auth" data-i18n-zh="访问认证（可选）" data-i18n-en="Access authentication (optional)">访问认证（可选）</label>
+                        <div class="form-group-wrapper">
+                            <textarea id="tunnel-file-auth" class="form-control" name="file_auth" rows="2" autocomplete="new-password" spellcheck="false" placeholder="user:strong-password"></textarea>
+                            {{if .fileAuthConfigured}}
+                            <div class="proxy-auth-state">
+                                <span class="status-pill is-success"><i class="fa fa-lock" aria-hidden="true"></i><span data-i18n-zh="已配置访问认证" data-i18n-en="Access authentication configured">已配置访问认证</span></span>
+                                <label class="checkbox-inline proxy-auth-clear">
+                                    <input type="checkbox" name="clear_file_auth" value="1">
+                                    <span data-i18n-zh="清除访问认证，允许匿名访问" data-i18n-en="Clear access authentication and allow anonymous access">清除访问认证，允许匿名访问</span>
+                                </label>
+                            </div>
+                            <span class="help-block" data-i18n-zh="为避免泄露，已有密码不会显示。输入新的“用户名:密码”会整体替换；保持留空则不修改。" data-i18n-en="Existing passwords are hidden. Entering new username:password lines replaces the whole set; leave blank to keep it unchanged.">为避免泄露，已有密码不会显示。输入新的“用户名:密码”会整体替换；保持留空则不修改。</span>
+                            {{else}}
+                            <span class="help-block" data-i18n-zh="每行一个“用户名:密码”。留空表示匿名访问；文件访问不走隧道上的其他认证配置。" data-i18n-en="One username:password per line. Leave empty for anonymous access; file access ignores the other tunnel credentials.">每行一个“用户名:密码”。留空表示匿名访问；文件访问不走隧道上的其他认证配置。</span>
+                            {{end}}
+                        </div>
+                    </div>
+                    <div class="form-group form-group--wide" data-tunnel-field="file_perms">
+                        <label class="form-label font-bold" data-i18n-zh="目录操作权限" data-i18n-en="Directory permissions">目录操作权限</label>
+                        <div class="form-group-wrapper">
+                            <input type="hidden" name="file_perms_submitted" value="1">
+                            <label class="checkbox-inline"><input type="checkbox" name="file_perm_read" value="1"{{if .filePerms.Read}} checked{{end}}> <span data-i18n-zh="查看（浏览与下载）" data-i18n-en="View (browse and download)">查看（浏览与下载）</span></label>
+                            <label class="checkbox-inline"><input type="checkbox" name="file_perm_upload" value="1"{{if .filePerms.Upload}} checked{{end}}> <span data-i18n-zh="上传（含新建文件夹）" data-i18n-en="Upload (and create folders)">上传（含新建文件夹）</span></label>
+                            <label class="checkbox-inline"><input type="checkbox" name="file_perm_delete" value="1"{{if .filePerms.Delete}} checked{{end}}> <span data-i18n-zh="删除" data-i18n-en="Delete">删除</span></label>
+                            <label class="checkbox-inline"><input type="checkbox" name="file_perm_modify" value="1"{{if .filePerms.Modify}} checked{{end}}> <span data-i18n-zh="重命名" data-i18n-en="Rename">重命名</span></label>
+                            <span class="help-block" data-i18n-zh="至少开启一项。写操作只作用于本地目录范围内，路径会做越界与符号链接校验；公网暴露时建议同时设置访问认证。" data-i18n-en="At least one permission is required. Mutations stay inside the local directory; paths are checked for traversal and symlink escapes. Set access authentication before exposing this publicly.">至少开启一项。写操作只作用于本地目录范围内，路径会做越界与符号链接校验；公网暴露时建议同时设置访问认证。</span>
+                        </div>
+                    </div>
                     {{end}}
                     {{end}}
 
@@ -269,7 +298,7 @@
         mixProxy: ["client_id", "server_ip", "port", "registered_only", "acl", "mix_proxy", "proxy_auth", "dest_acl_mode", "dest_acl_rules", "max_conn", "flow_limit", "upload_limit", "download_limit"],
         secret: ["client_id", "server_ip", "target_type", "target", "password", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit"],
         p2p: ["client_id", "server_ip", "target_type", "target", "password", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit"],
-        file: ["client_id", "server_ip", "port", "local_path", "strip_pre", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit"]
+        file: ["client_id", "server_ip", "port", "local_path", "strip_pre", "file_auth", "file_perms", "registered_only", "acl", "max_conn", "flow_limit", "upload_limit", "download_limit"]
     };
     var tunnelTypeClasses = "tunnel-type-tcp tunnel-type-udp tunnel-type-httpProxy tunnel-type-socks5 tunnel-type-mixProxy tunnel-type-secret tunnel-type-p2p tunnel-type-file";
     var tunnelSectionFields = {

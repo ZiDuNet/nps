@@ -193,3 +193,47 @@ func TestFlowResetCountersClearsLegacyQuotaAndRateBaseline(t *testing.T) {
 		t.Fatalf("negative reset counters = (%d, %d), want zero", inlet, export)
 	}
 }
+
+// A tunnel created from the Web panel stores its target after the record is
+// written, which leaves an empty (non-nil) TargetArr in the database. A restart
+// must rebuild the list instead of reporting every backend as offline.
+func TestGetRandomTargetRebuildsEmptyTargetArr(t *testing.T) {
+	target := &Target{TargetStr: "file://abc", TargetArr: []string{}}
+	got, err := target.GetRandomTarget()
+	if err != nil {
+		t.Fatalf("GetRandomTarget returned error: %v", err)
+	}
+	if got != "file://abc" {
+		t.Fatalf("GetRandomTarget = %q, want file://abc", got)
+	}
+}
+
+func TestSetTargetStrResetsDerivedTargets(t *testing.T) {
+	target := &Target{TargetStr: "10.0.0.1:80", TargetArr: []string{"10.0.0.1:80"}, nowIndex: 0}
+	target.SetTargetStr("file://def")
+	got, err := target.GetRandomTarget()
+	if err != nil {
+		t.Fatalf("GetRandomTarget returned error: %v", err)
+	}
+	if got != "file://def" {
+		t.Fatalf("GetRandomTarget = %q, want file://def", got)
+	}
+}
+
+func TestNormalizeFileAuth(t *testing.T) {
+	value, err := NormalizeFileAuth("  alice:secret \r\n\r\nbob:p@ss:word ")
+	if err != nil {
+		t.Fatalf("NormalizeFileAuth returned error: %v", err)
+	}
+	want := "alice:secret\nbob:p@ss:word"
+	if value != want {
+		t.Fatalf("NormalizeFileAuth = %q, want %q", value, want)
+	}
+	if _, err := NormalizeFileAuth("missing-colon"); err == nil {
+		t.Fatal("NormalizeFileAuth accepted a credential without a colon")
+	}
+	empty, err := NormalizeFileAuth("   ")
+	if err != nil || empty != "" {
+		t.Fatalf("NormalizeFileAuth(blank) = %q, %v", empty, err)
+	}
+}

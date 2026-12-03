@@ -4,7 +4,6 @@ import (
 	"ehang.io/nps/lib/nps_mux"
 	"errors"
 	"net"
-	"net/http"
 	"runtime"
 	"sync"
 	"time"
@@ -14,7 +13,6 @@ import (
 	"ehang.io/nps/lib/conn"
 	"ehang.io/nps/lib/crypt"
 	"ehang.io/nps/lib/file"
-	"ehang.io/nps/lib/version"
 	"ehang.io/nps/server/proxy"
 	"github.com/astaxie/beego/logs"
 	"github.com/xtaci/kcp-go"
@@ -24,8 +22,6 @@ var (
 	LocalServer   []*net.TCPListener
 	udpConn       net.Conn
 	muxSession    *nps_mux.Mux
-	fileServer    []*http.Server
-	fileListeners []net.Listener
 	localServices []proxy.Service
 	p2pNetBridge  *p2pBridge
 	lock          sync.RWMutex
@@ -78,17 +74,16 @@ func (p2pBridge *p2pBridge) SendLinkInfo(clientId int, link *conn.Link, t *file.
 }
 
 func CloseLocalServer() {
+	// Stop published directories first; each one owns its own file channel and
+	// must not outlive the client session.
+	closeAllFileShares()
 	lock.Lock()
 	listeners := append([]*net.TCPListener(nil), LocalServer...)
-	servers := append([]*http.Server(nil), fileServer...)
-	fileMuxes := append([]net.Listener(nil), fileListeners...)
 	services := append([]proxy.Service(nil), localServices...)
 	mux := muxSession
 	udp := udpConn
 	stop := localStopCh
 	LocalServer = nil
-	fileServer = nil
-	fileListeners = nil
 	localServices = nil
 	muxSession = nil
 	udpConn = nil
@@ -100,16 +95,6 @@ func CloseLocalServer() {
 		close(stop)
 	}
 	for _, v := range listeners {
-		if v != nil {
-			_ = v.Close()
-		}
-	}
-	for _, listener := range fileMuxes {
-		if listener != nil {
-			_ = listener.Close()
-		}
-	}
-	for _, v := range servers {
 		if v != nil {
 			_ = v.Close()
 		}
@@ -152,20 +137,6 @@ func registerLocalListener(listener *net.TCPListener, generation <-chan struct{}
 	return true
 }
 
-func registerFileServer(server *http.Server, listener net.Listener, generation <-chan struct{}) bool {
-	if server == nil || listener == nil || generation == nil {
-		return false
-	}
-	lock.Lock()
-	defer lock.Unlock()
-	if localStopCh != generation {
-		return false
-	}
-	fileServer = append(fileServer, server)
-	fileListeners = append(fileListeners, listener)
-	return true
-}
-
 func registerLocalService(service proxy.Service, generation <-chan struct{}) bool {
 	if service == nil || generation == nil {
 		return false
@@ -183,43 +154,32 @@ func startLocalFileServer(config *config.CommonConfig, t *file.Tunnel, vkey stri
 	if config == nil || t == nil || generation == nil {
 		return
 	}
-	lock.RLock()
-	active := localStopCh == generation
-	lock.RUnlock()
-	if !active {
+	ports := common.GetPorts(t.Ports)
+	if len(ports) == 0 {
+		logs.Error("[文件访问] 配置文件任务缺少 server_port")
 		return
 	}
-	remoteConn, err := NewConnWithTLS(config.Tp, vkey, config.Server, common.WORK_FILE, config.ProxyUrl, config.TlsEnable, TLSOptionsFromConfig(config))
-	if err != nil {
-		logs.Error("Local connection server failed ", err.Error())
+	if len(ports) > 1 {
+		logs.Warn("[文件访问] 文件任务只支持单个端口，忽略多余端口：%v", ports[1:])
+	}
+	spec := file.FileTaskSpec{
+		Port:      ports[0],
+		LocalPath: t.LocalPath,
+		StripPre:  t.StripPre,
+		Auth:      t.FileAuth,
+		Read:      t.FilePermRead,
+		Upload:    t.FilePermUpload,
+		Delete:    t.FilePermDelete,
+		Modify:    t.FilePermModify,
+		Remark:    t.Remark,
+	}
+	dialer, ok := dialerFromCommonConfig(config)
+	if !ok {
+		logs.Error("[文件访问] 客户端连接配置无效，无法发布目录")
 		return
 	}
-	if version.SupportsKeyedFiles(version.VERSION) {
-		key := file.FileAccessKey(vkey, t.LocalPath, t.StripPre)
-		if key == "" {
-			_ = remoteConn.Close()
-			logs.Error("文件访问通道键生成失败")
-			return
-		}
-		if err := remoteConn.WriteLenContent([]byte(key)); err != nil {
-			_ = remoteConn.Close()
-			logs.Error("文件访问通道键发送失败: %v", err)
-			return
-		}
-	}
-	srv := &http.Server{
-		Handler: http.StripPrefix(t.StripPre, http.FileServer(http.Dir(t.LocalPath))),
-	}
-	listener := nps_mux.NewMux(remoteConn.Conn, common.CONN_TCP, config.DisconnectTime)
-	logs.Info("start local file system, local path %s, strip prefix %s ,remote port %s ", t.LocalPath, t.StripPre, t.Ports)
-	if !registerFileServer(srv, listener, generation) {
-		_ = listener.Close()
-		_ = remoteConn.Close()
-		return
-	}
-	defer remoteConn.Close()
-	if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		logs.Error(err)
+	if err := startFileShare(dialer, vkey, spec, fileShareSourceConfig, generation); err != nil {
+		logs.Error("[文件访问] 启动配置文件任务失败：端口 %d：%v", spec.Port, err)
 	}
 }
 

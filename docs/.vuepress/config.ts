@@ -66,6 +66,7 @@ const sidebar: SidebarConfig = [
       { text: '系统架构', link: '/architecture.html' },
       { text: '升级迁移', link: '/migrate.html' },
       { text: 'SQLite 升级说明', link: '/upgrade-sqlite.html' },
+      { text: '1.1.58 升级说明', link: '/upgrade-1.1.58.html' },
       { text: '1.1.52 升级说明', link: '/upgrade-1.1.52.html' },
       { text: '1.1.51 升级说明', link: '/upgrade-1.1.51.html' },
       { text: '1.1.50 升级说明', link: '/upgrade-1.1.50.html' },

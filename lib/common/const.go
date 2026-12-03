@@ -38,6 +38,10 @@ const (
 	// It is sent only to NPC versions that explicitly understand this flag so
 	// older clients keep the historical control-stream protocol unchanged.
 	HEALTH_CONFIG = "hlth"
+	// FILE_TASKS carries the effective file-access task list for a client so
+	// the Web panel can publish a directory without an npc.conf task. Like
+	// HEALTH_CONFIG it is only sent to NPC versions that understand the flag.
+	FILE_TASKS = "ftsk"
 	// REPORT_LOCAL_IP: server requests client local/private IPs on WORK_MAIN.
 	// New clients reply with WriteLenContent; old clients ignore the flag (server times out).
 	REPORT_LOCAL_IP = "rlip"

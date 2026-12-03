@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const VERSION = "1.1.57"
+const VERSION = "1.1.58"
 
 // SecureHandshakeMinVersion is the first NPC release that uses the secure
 // Bridge handshake. Clients at or below 1.1.28 remain on the legacy handshake
@@ -52,6 +52,17 @@ const ClientIdentityMinVersion = "1.1.41"
 // access mux independently. Older clients continue to use the legacy shared
 // file channel and handshake without an extra payload.
 const KeyedFileMinVersion = "1.1.30"
+
+// FileTaskConfigMinVersion is the first NPC release that starts and stops
+// file-access listeners from the server-pushed FILE_TASKS control message.
+// Older clients must keep using an npc.conf [file] task because their control
+// reader would misparse the unknown flag.
+const FileTaskConfigMinVersion = "1.1.58"
+
+func SupportsRemoteFileTasks(release string) bool {
+	comparison, err := Compare(release, FileTaskConfigMinVersion)
+	return err == nil && comparison >= 0
+}
 
 func SupportsKeyedFiles(release string) bool {
 	comparison, err := Compare(release, KeyedFileMinVersion)
