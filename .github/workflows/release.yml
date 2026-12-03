@@ -150,7 +150,7 @@ jobs:
       - name: Build
         run: |
           chmod +x build.android.sh
-          docker run --rm -i -w /app -v $(pwd):/app -e ANDROID_HOME=/usr/local/android_sdk -e GOPROXY=direct fyneio/fyne-cross:android-latest /app/build.android.sh
+          docker run --rm -i -w /app -v $(pwd):/app -e ANDROID_HOME=/usr/local/android_sdk -e GOPROXY=https://proxy.golang.org,https://goproxy.cn,direct fyneio/fyne-cross:android-latest /app/build.android.sh
           ls -la android_client.apk
       - name: Upload Android artifact
         uses: actions/upload-artifact@v4
