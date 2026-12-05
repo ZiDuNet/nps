@@ -1451,6 +1451,10 @@ func (s *IndexController) All() {
 	s.setClientFilterData()
 	clientId := s.getEscapeString("client_id")
 	s.Data["client_id"] = clientId
+	// This page lists every tunnel type of one client. Set an explicit empty
+	// type: Beego's template eq() rejects a missing value, which used to abort
+	// rendering and leave the whole page blank.
+	s.Data["type"] = ""
 	s.SetInfo("client id:" + clientId)
 	s.display("index/list")
 }

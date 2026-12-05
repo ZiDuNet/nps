@@ -6,10 +6,12 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"ehang.io/nps/lib/file"
+	"github.com/astaxie/beego"
 )
 
 func TestTunnelSidebarMenu(t *testing.T) {
@@ -903,4 +905,57 @@ func readTemplateForTest(t *testing.T, path string) string {
 		t.Fatalf("read template %s: %v", path, err)
 	}
 	return string(b)
+}
+
+// The client row's "view tunnels" action (/index/all) renders the shared list
+// template without a tunnel mode. Beego replaces the builtin eq() with its own
+// implementation, which rejects a missing value and aborts the whole render
+// (blank page with HTTP 200). Keep the template safe for that page.
+func TestTunnelListTemplateRendersWithoutTunnelType(t *testing.T) {
+	// Render through Beego's own template engine: it replaces eq() with a
+	// stricter implementation than text/template. Only the list template is
+	// copied so unrelated views with install-time helpers are not parsed.
+	viewsPath := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(viewsPath, "index"), 0o755); err != nil {
+		t.Fatalf("prepare views: %v", err)
+	}
+	source, err := os.ReadFile("../views/index/list.html")
+	if err != nil {
+		t.Fatalf("read list template: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(viewsPath, "index", "list.html"), source, 0o644); err != nil {
+		t.Fatalf("copy list template: %v", err)
+	}
+	if err := beego.AddViewPath(viewsPath); err != nil {
+		t.Fatalf("add views: %v", err)
+	}
+	data := map[string]interface{}{
+		"client_id":    "11",
+		"name":         "client id:11",
+		"ip":           "127.0.0.1",
+		"p":            8024,
+		"tls_p":        8025,
+		"win":          "./npc",
+		"bridgeType":   "kcp",
+		"tls_enable":   true,
+		"web_base_url": "",
+		"isAdmin":      true,
+	}
+	var rendered bytes.Buffer
+	if err := beego.ExecuteViewPathTemplate(&rendered, "index/list.html", viewsPath, data); err != nil {
+		t.Fatalf("render tunnel list without type: %v", err)
+	}
+	content := rendered.String()
+	for _, marker := range []string{
+		`var tunnelListMode = '';`,
+		`var tunnelListClientId = Number('11');`,
+		`/index/gettunnel`,
+	} {
+		if !strings.Contains(content, marker) {
+			t.Fatalf("tunnel list rendered without type misses %q", marker)
+		}
+	}
+	if strings.Contains(content, "文件访问的两种发布方式") {
+		t.Fatal("all-tunnel list must not show the file-access banner")
+	}
 }
