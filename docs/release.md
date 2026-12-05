@@ -27,10 +27,12 @@
 | `packaging/fnos/manifest` | `version` 同步；打包脚本仍会在构建时覆盖 |
 | `cmd/npsctl/main.go` | 从 `lib/version` 读取，禁止另写常量 |
 | `CHANGELOG.md` | 顶部存在 `## [x.y.z]` 段落，供 Release Notes 使用 |
-| `README.md` / `README_zh.md` | 标题版本号与「近期更新」条目 |
+| `README.md` / `README_zh.md` | 标题版本号；「近期更新」只保留最近 3 个版本 |
 | `docs/README.md` | 当前版本、文档口径与升级说明导航 |
-| `docs/changelog.md` / `docs/changelog/index.md` | 顶部版本条目 |
+| `docs/changelog.md` | 顶部新增本版本条目，并移除最老的一条（只保留最近 8 个版本） |
+| `docs/changelog/index.md` | 仅里程碑版本变动时需要更新 |
 | `docs/upgrade-x.y.z.md` | 新增本版本升级说明 |
+| `docs/upgrade/index.md` | 版本索引表新增一行；影响面列写明是否涉及 Bridge、API、NPC 或 SQLite |
 | `web/skills/nps/SKILL.md` | 版本号、SPDX 许可证与来源元数据同步 |
 
 功能或行为变化时还要检查：
@@ -39,7 +41,7 @@
 - `docs/mcp.md`：MCP 工具、认证、会话或客户端配置有变化时。
 - `docs/usage-guide.md`：面板菜单、按钮或操作流程有变化时。
 - `docs/server/sqlite-storage.md`、`docs/upgrade-sqlite.md`：数据存储、迁移、备份、WAL、导出或回滚行为有变化时。
-- `README*.md` 与 `docs/screenshots/`：界面截图需要更新时。
+- `README*.md` 与 `docs/assets/screenshots/`：界面截图需要更新时。
 - `web/skills/nps/SKILL.md` 和 `web/skills/nps/scripts/npc-help.sh`：CLI、Skill、NPC
   部署方式有变化时。
 - 文档中的 Bridge 端口必须写明来自面板/API 的 `bridgeEndpoints`；只有明确
@@ -130,7 +132,7 @@ Docker 用户还要确认 `nps` / `npc` 的版本标签和 `latest` 指向新版
 ## 发布后文档检查
 
 - GitHub 首页 README 标题显示新版本号。
-- `docs/README.md`、`docs/changelog*` 顶部为新版本。
+- `docs/README.md`、`docs/changelog.md` 顶部为新版本；`docs/upgrade/index.md` 已列出该版本。
 - Release Notes 来自 `CHANGELOG.md` 对应段落，且包含 Full Changelog 链接。
 - 面板 `GET /api/v1/`（若设置了 `web_base_url`，需在前面添加该路径前缀）与
   `npsctl version` 一致。
