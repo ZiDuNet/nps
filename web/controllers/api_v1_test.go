@@ -1024,6 +1024,52 @@ func TestAPIV1GlobalConfigSaveOnlyChangesSubmittedBusinessSetting(t *testing.T) 
 	}
 }
 
+// A PATCH without any config field used to fail with the stale-page error
+// because the legacy path required at least one dirty key. It is an empty
+// delta on a current page, so the API must report a successful no-op.
+func TestAPIV1GlobalConfigSaveEmptyBodyIsNoOp(t *testing.T) {
+	withAPIV1TestAuthKey(t)
+	path := withSettingsFixture(t, "web_port=8081\napi_hmac_enabled=true\napi_hmac_time_window=60\napi_legacy_md5_enabled=true\n")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	controller, recorder := newAPIV1TestController(
+		t,
+		http.MethodPost,
+		"/api/v1/global/config?"+apiV1SignedQuery().Encode(),
+		strings.NewReader(""),
+		"application/x-www-form-urlencoded",
+	)
+	controller.Prepare()
+	runClientPermissionAction(t, controller.GlobalConfigSave)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d: %s", recorder.Code, http.StatusOK, recorder.Body.String())
+	}
+	payload := readAPIV1JSON(t, recorder)
+	if payload["status"] != float64(1) {
+		t.Fatalf("empty save envelope = %#v", payload)
+	}
+	if msg, _ := payload["msg"].(string); !strings.Contains(msg, "未发生变化") {
+		t.Fatalf("empty save msg = %q, want a no-op message", msg)
+	}
+	data, ok := payload["data"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("empty save data = %#v, want an object", payload["data"])
+	}
+	if changed, ok := data["changed"].([]interface{}); !ok || len(changed) != 0 {
+		t.Fatalf("empty save changed = %#v, want an empty list", data["changed"])
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Fatalf("empty save rewrote nps.conf:\nbefore: %q\nafter:  %q", before, after)
+	}
+}
+
 func TestAPIV1GlobalConfigSaveEnablesSubmittedOptionalSetting(t *testing.T) {
 	withAPIV1TestAuthKey(t)
 	withSettingsFixture(t, "web_port=8081\napi_hmac_enabled=true\napi_hmac_time_window=60\napi_legacy_md5_enabled=true\n")
