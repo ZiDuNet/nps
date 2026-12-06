@@ -133,6 +133,7 @@ var (
 	jobs      = make(chan job, queueCapacity)
 	dropped   atomic.Uint64
 	writeMu   sync.Mutex
+	rotator   = jsonlog.NewRotator(jsonlog.RotateConfig{})
 )
 
 func startWriter() {
@@ -168,6 +169,12 @@ func Configure(path string) {
 	state.Lock()
 	state.path = path
 	state.Unlock()
+}
+
+// ConfigureRotation applies the shared log rotation limits to the connection
+// journal. A zero config keeps the journal append-only.
+func ConfigureRotation(cfg jsonlog.RotateConfig) {
+	rotator.Configure(cfg)
 }
 
 // Path returns the active destination. An empty result means logging is off.
@@ -235,6 +242,7 @@ func Flush() {
 	done := make(chan struct{})
 	jobs <- job{barrier: done}
 	<-done
+	rotator.Wait()
 }
 
 // Dropped reports events discarded because the asynchronous queue was full.
@@ -358,21 +366,17 @@ func List(filter Filter) (Page, error) {
 // CleanupBefore keeps the forwarding path's asynchronous, non-blocking Append
 // behavior. The background writer is paused only for the final file swap.
 func CleanupBefore(cutoff time.Time) (jsonlog.CleanupResult, error) {
-	return jsonlog.PruneBefore(Path(), cutoff, &writeMu)
+	result, err := jsonlog.PruneBefore(Path(), cutoff, &writeMu)
+	if err == nil && result.Removed > 0 {
+		rotator.Reset()
+	}
+	return result, err
 }
 
 func write(path string, payload []byte) error {
 	writeMu.Lock()
 	defer writeMu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return fmt.Errorf("create connection log directory: %w", err)
-	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-	if err != nil {
-		return fmt.Errorf("open connection log: %w", err)
-	}
-	defer file.Close()
-	if _, err := file.Write(payload); err != nil {
+	if err := rotator.Append(path, payload, 0600); err != nil {
 		return fmt.Errorf("write connection log: %w", err)
 	}
 	return nil

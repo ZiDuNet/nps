@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ehang.io/nps/lib/jsonlog"
 )
 
 func TestAppendAndListScopedNewestFirst(t *testing.T) {
@@ -185,4 +187,36 @@ func readFile(t *testing.T, path string) []byte {
 		t.Fatal(err)
 	}
 	return data
+}
+
+func TestRotationBoundsAuditJournal(t *testing.T) {
+	dir := t.TempDir()
+	Configure(filepath.Join(dir, "audit.log"))
+	ConfigureRotation(jsonlog.RotateConfig{MaxSizeBytes: 2048, MaxBackups: 1})
+	t.Cleanup(func() {
+		ConfigureRotation(jsonlog.RotateConfig{})
+		Configure("")
+	})
+	for i := 0; i < 50; i++ {
+		if err := Append(Event{Action: "test.rotate", Details: map[string]string{"blob": strings.Repeat("y", 200)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	WaitArchives()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archives := 0
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "audit.log.") {
+			archives++
+		}
+	}
+	if archives == 0 {
+		t.Fatal("expected audit.log to rotate")
+	}
+	if archives > 1 {
+		t.Fatalf("rotated archives = %d, exceeds MaxBackups=1", archives)
+	}
 }

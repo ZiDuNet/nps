@@ -556,7 +556,7 @@ func mcpAudit(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolRe
 	if limit > 500 {
 		limit = 500
 	}
-	audit.Configure(beego.AppConfig.String("audit_log_path"))
+	configureJournals()
 	filter := audit.Filter{Offset: offset, Limit: limit}
 	if !principal.IsAdmin {
 		ownerID := principal.UserID

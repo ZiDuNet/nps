@@ -108,12 +108,17 @@
 | client_history_limit | 客户端详情中保留的最近连接会话数；`0` 关闭，最大 `100` | `5` |
 | log_level | 日志级别：当前格式支持 `0`~`7`，也接受文字别名 `trace`、`debug`、`info`、`warn`、`error`、`fatal`、`panic`、`off` | `6` |
 | log_path | 日志文件路径；`-log_path` 命令行参数优先，归档保存在同一目录 | `nps.log` |
-| log_max_size | 单个日志文件大小上限（MB）；`0` 关闭大小轮转 | `2` |
-| log_max_files | 最多保留的轮转归档数量；`0` 不限制 | `10` |
-| log_max_days | 归档保留天数；`0` 关闭按时间清理 | `7` |
-| log_compress | 是否将轮转归档压缩为 gzip；活动日志保持纯文本 | `false` |
-| log_rotate_daily | 日期变化时是否轮转日志 | `true` |
+| log_max_size | 单个日志文件大小上限（MB）；同时作用于主日志与 `audit.log`/`connection.log`，`0` 关闭大小轮转 | `2` |
+| log_max_files | 最多保留的轮转归档数量；同时作用于主日志与审计/连接日志，`0` 不限制 | `10` |
+| log_max_days | 归档保留天数；同时作用于主日志与审计/连接日志，`0` 关闭按时间清理 | `7` |
+| log_compress | 是否将轮转归档压缩为 gzip；活动日志保持纯文本，同样作用于审计/连接日志 | `false` |
+| log_rotate_daily | 日期变化时是否轮转日志；同样作用于审计/连接日志 | `true` |
 | ip_limit | 旧版 Bridge 来源 IP 登记总开关；启用后只允许已写入旧 Bridge 登记表的来源建立代理连接。它不影响新版客户端、隧道或 Host 的 `RegisteredOnly`，新部署请使用「仅允许已登记 IP」 | - |
+
+`log_max_size`、`log_max_files`、`log_max_days`、`log_compress`、`log_rotate_daily`
+现在同时约束主日志、`audit.log` 与 `connection.log`。轮转归档命名为
+`<日志名>.<日期>-<时间>.<纳秒>.<序号>[.gz]`，与活动文件放在同一目录；面板「审计」页
+仍可按保留天数手动清理活动文件。修改这些轮转参数后需重启 NPS。
 
 `bridge_type` 选择主传输，默认 `tcp`。WS/WSS、并行 KCP 和 QUIC 是可选独立监听，配置后需同时在防火墙开放相应 TCP/UDP 端口。Web 客户端详情按实际启用入口分页生成普通命令和快捷启动命令；`bridge_*_show` 是持久布尔值，关闭后仍保留在配置中，只隐藏对应命令，不会关闭监听。`bridge_*_show_ip/port` 和 `bridge_show_path` 只覆盖命令展示，不改变监听地址。旧版 NPC（`1.1.28` 及以下）继续使用其原有 TCP/KCP 传输；多协议 v2 快捷命令需要新版 NPC/GUI。
 
@@ -211,8 +216,8 @@ HTTP 正向代理和 SOCKS5 现在在 Web 面板中统一显示为“HTTP / SOCK
 | open_captcha | 登录是否开启验证码校验 | `false` |
 | force_pow | 是否强制登录前完成工作量证明 | `false` |
 | pow_bits | PoW 难度（SHA-256 前导零位数） | `20` |
-| audit_log_path | 操作/登录审计 JSONL 路径；相对路径以程序运行目录为准，留空关闭。Docker 推荐指向持久化挂载内的 `/logs/audit.log` | `audit.log` |
-| connection_log_path | 客户端 Bridge、隧道与域名代理连接日志的 JSONL 路径；留空关闭 | `connection.log` |
+| audit_log_path | 操作/登录审计 JSONL 路径；相对路径以程序运行目录为准，留空关闭。Docker 推荐指向持久化挂载内的 `/logs/audit.log`；轮转与归档受 `log_max_*` 控制 | `audit.log` |
+| connection_log_path | 客户端 Bridge、隧道与域名代理连接日志的 JSONL 路径；留空关闭；轮转与归档受 `log_max_*` 控制 | `connection.log` |
 | allow_user_login | 是否允许普通用户登录。支持独立用户的用户名或绑定邮箱与密码；客户端 VKey 登录受下一项单独控制 | `true` |
 | allow_user_vkey_login | 是否允许普通用户继续使用客户端 VKey 登录；关闭后只接受独立用户账号 | `true` |
 | allow_user_change_username | 多用户登录后是否允许修改用户名 | `true` |

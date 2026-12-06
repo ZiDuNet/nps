@@ -85,6 +85,8 @@ var journal = struct {
 	path string
 }{}
 
+var rotator = jsonlog.NewRotator(jsonlog.RotateConfig{})
+
 // Configure changes the journal location. An empty path disables the separate
 // audit journal. Relative paths are resolved against the NPS run directory,
 // matching the behavior of the other local files.
@@ -101,6 +103,17 @@ func Configure(path string) {
 	journal.Lock()
 	journal.path = filepath.Clean(path)
 	journal.Unlock()
+}
+
+// ConfigureRotation applies the shared log rotation limits to the audit
+// journal. A zero config keeps the journal append-only.
+func ConfigureRotation(cfg jsonlog.RotateConfig) {
+	rotator.Configure(cfg)
+}
+
+// WaitArchives blocks until background archive compression and pruning finish.
+func WaitArchives() {
+	rotator.Wait()
 }
 
 // Path returns the current journal path. An empty result means the journal is
@@ -150,15 +163,7 @@ func Append(event Event) error {
 	if journal.path == "" {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(journal.path), 0700); err != nil {
-		return fmt.Errorf("create audit directory: %w", err)
-	}
-	file, err := os.OpenFile(journal.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-	if err != nil {
-		return fmt.Errorf("open audit journal: %w", err)
-	}
-	defer file.Close()
-	if _, err := file.Write(append(payload, '\n')); err != nil {
+	if err := rotator.Append(journal.path, append(payload, '\n'), 0600); err != nil {
 		return fmt.Errorf("write audit journal: %w", err)
 	}
 	return nil
@@ -262,7 +267,11 @@ func List(filter Filter) (Page, error) {
 // CleanupBefore atomically removes old records without blocking audit appends
 // for the duration of the full-file scan. Authorization belongs to the caller.
 func CleanupBefore(cutoff time.Time) (jsonlog.CleanupResult, error) {
-	return jsonlog.PruneBefore(Path(), cutoff, &journal)
+	result, err := jsonlog.PruneBefore(Path(), cutoff, &journal)
+	if err == nil && result.Removed > 0 {
+		rotator.Reset()
+	}
+	return result, err
 }
 
 func newID(t time.Time) string {

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"ehang.io/nps/lib/jsonlog"
 )
 
 func TestAppendListAndFilter(t *testing.T) {
@@ -159,5 +161,44 @@ func TestCleanupBeforeDoesNotLoseAsynchronousAppends(t *testing.T) {
 	page, err := List(Filter{Limit: 500})
 	if err != nil || page.Total != 100 || len(page.Events) != 100 {
 		t.Fatalf("cleanup lost asynchronous events: total=%d len=%d err=%v", page.Total, len(page.Events), err)
+	}
+}
+
+func TestRotationBoundsConnectionLog(t *testing.T) {
+	dir := t.TempDir()
+	Configure(filepath.Join(dir, "connection.log"))
+	ConfigureRotation(jsonlog.RotateConfig{MaxSizeBytes: 2048, MaxBackups: 1})
+	t.Cleanup(func() {
+		ConfigureRotation(jsonlog.RotateConfig{})
+		Configure("")
+	})
+	for i := 0; i < 50; i++ {
+		if err := Append(Event{ID: fmt.Sprintf("rot-%d", i), Action: ActionBridgeConnected, ClientRemark: strings.Repeat("x", 200)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	Flush()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archives := 0
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "connection.log.") {
+			archives++
+		}
+	}
+	if archives == 0 {
+		t.Fatal("expected connection.log to rotate")
+	}
+	if archives > 1 {
+		t.Fatalf("rotated archives = %d, exceeds MaxBackups=1", archives)
+	}
+	info, err := os.Stat(filepath.Join(dir, "connection.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() > 4096 {
+		t.Fatalf("active connection log grew to %d bytes despite rotation", info.Size())
 	}
 }
