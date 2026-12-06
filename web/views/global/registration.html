@@ -174,6 +174,10 @@ $(function () {
     var form = $('#registration-settings-form');
     if (!form.length) return;
 
+    function localText(zh, en) {
+        return typeof npsIsEnglish === 'function' && npsIsEnglish() ? en : zh;
+    }
+
     function syncOptional(key) {
         var checkbox = form.find('[data-registration-enabled="' + key + '"]');
         var enabled = checkbox.prop('checked');
