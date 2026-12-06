@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -105,5 +106,48 @@ func TestAnnouncementViewOfUsesRenderedMarkdown(t *testing.T) {
 	}
 	if empty := announcementViewOf(nil); empty.Id != 0 {
 		t.Fatalf("nil announcement must yield zero view: %#v", empty)
+	}
+}
+
+func TestAnnouncementFormPayload(t *testing.T) {
+	empty := announcementFormPayload(nil)
+	// The edit modal clears its target select from this field, so an absent
+	// record must still marshal to [] rather than null.
+	if targets, ok := empty["target_user_ids"].([]int); !ok || targets == nil || len(targets) != 0 {
+		t.Fatalf("empty payload targets = %#v, want an empty slice", empty["target_user_ids"])
+	}
+	if empty["level"] != file.AnnouncementLevelInfo || empty["mode"] != file.AnnouncementModeModal {
+		t.Fatalf("empty payload defaults = %#v", empty)
+	}
+	if empty["published"] != false || empty["include_admin"] != false || empty["pinned"] != false {
+		t.Fatalf("empty payload flags = %#v", empty)
+	}
+
+	payload := announcementFormPayload(&file.Announcement{
+		Id: 7, TitleZH: "维护", TitleEN: "Maintenance", BodyZH: "**今晚**", BodyEN: "Tonight",
+		Level: file.AnnouncementLevelWarning, Mode: file.AnnouncementModeBanner,
+		Pinned: true, Published: true, IncludeAdmin: true,
+		StartAt: "2026-12-06 20:00:00", EndAt: "2026-12-06 22:00:00",
+		TargetUserIds: []int{3, 5},
+	})
+	if payload["id"] != 7 || payload["title_zh"] != "维护" || payload["body_zh"] != "**今晚**" {
+		t.Fatalf("payload text fields = %#v", payload)
+	}
+	if payload["level"] != file.AnnouncementLevelWarning || payload["mode"] != file.AnnouncementModeBanner {
+		t.Fatalf("payload enum fields = %#v", payload)
+	}
+	if payload["pinned"] != true || payload["published"] != true || payload["include_admin"] != true {
+		t.Fatalf("payload flags = %#v", payload)
+	}
+	targets := payload["target_user_ids"].([]int)
+	if len(targets) != 2 || targets[0] != 3 || targets[1] != 5 {
+		t.Fatalf("payload targets = %#v", payload["target_user_ids"])
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(encoded), `"target_user_ids":[3,5]`) {
+		t.Fatalf("payload JSON = %s", encoded)
 	}
 }

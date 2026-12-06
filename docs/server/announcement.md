@@ -3,6 +3,11 @@
 「系统 → 公告」向登录用户发布运维通知。公告由管理员维护，普通用户只接收，
 不能创建、编辑或查看列表。
 
+公告的列表、新建和编辑在同一个页面完成：右上角「新建公告」在列表页弹出
+模态框，行内「编辑」用同一个模态框回填内容，「预览」在模态框上再叠一层
+预览窗口，保存后直接刷新列表，不会跳转到独立表单页。旧书签
+`/announcement/edit?id=N` 仍可打开同一页面并自动弹出对应的编辑框。
+
 ## 使用场景
 
 - 计划维护：提前告知停机窗口、影响范围和回滚方式。
@@ -103,7 +108,8 @@
 | --- | --- | --- | --- |
 | `/announcement/list` | GET | 管理员 | 公告列表页 |
 | `/announcement/rows` | POST | 管理员 | 列表数据源，参数 `search`、`state`、`start`、`limit` |
-| `/announcement/edit` | GET | 管理员 | 编辑页，参数 `id`（留空为新建） |
+| `/announcement/record` | POST | 管理员 | 编辑弹窗回填数据，参数 `id` |
+| `/announcement/edit` | GET | 管理员 | 兼容入口：渲染列表页并自动打开弹窗，参数 `id`（留空为新建） |
 | `/announcement/save` | POST | 管理员 | 新建或更新 |
 | `/announcement/publish` | POST | 管理员 | 发布或下线，参数 `id`、`published=1/0` |
 | `/announcement/delete` | POST | 管理员 | 删除，参数 `id` |

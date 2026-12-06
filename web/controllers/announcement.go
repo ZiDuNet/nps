@@ -115,9 +115,19 @@ func (s *AnnouncementController) List() {
 	if !s.RequireAdmin() {
 		return
 	}
+	s.prepareFormData(0, false)
+	s.display("announcement/list")
+}
+
+// prepareFormData supplies what the list page needs to render its create/edit
+// modal: the selectable users and, for the compatibility edit URL, the record
+// the modal should open with.
+func (s *AnnouncementController) prepareFormData(id int, openNew bool) {
 	s.Data["menu"] = "announcement"
 	s.SetInfo("announcement")
-	s.display("announcement/list")
+	s.Data["announcement_users"] = announcementTargetUsers()
+	s.Data["announcement_edit_id"] = id
+	s.Data["announcement_open_new"] = openNew
 }
 
 // Rows is the server-side data source for the announcement table.
@@ -196,30 +206,66 @@ func (s *AnnouncementController) Edit() {
 	if !s.RequireAdmin() {
 		return
 	}
+	// The form now lives in a modal on the list page. Keeping this path
+	// renders the same page with the modal already open, so bookmarks from the
+	// previous standalone editor keep working.
 	id := s.GetIntNoErr("id")
-	view := announcementView{}
-	record := &file.Announcement{}
-	if id > 0 {
-		stored, err := file.GetDb().GetAnnouncement(id)
-		if err != nil {
-			s.Data["announcement_error"] = err.Error()
-		} else {
-			record = copyAnnouncementForForm(stored)
-			view = announcementViewOf(record)
-		}
+	s.prepareFormData(id, id == 0)
+	s.display("announcement/list")
+}
+
+// Record feeds the edit modal. The list page no longer has a dedicated editor
+// route to pre-render, so the form is filled from this snapshot.
+func (s *AnnouncementController) Record() {
+	if !s.RequireAdmin() {
+		return
 	}
-	s.Data["menu"] = "announcement"
-	s.SetInfo("announcement")
-	s.Data["announcement"] = record
-	s.Data["announcement_view"] = view
-	s.Data["announcement_is_new"] = id == 0
-	s.Data["announcement_users"] = announcementTargetUsers()
-	targets := make(map[int]bool, len(record.TargetUserIds))
-	for _, userID := range record.TargetUserIds {
-		targets[userID] = true
+	id := s.GetIntNoErr("id")
+	if id <= 0 {
+		s.AjaxErr("公告参数无效")
+		return
 	}
-	s.Data["announcement_targets"] = targets
-	s.display("announcement/edit")
+	stored, err := file.GetDb().GetAnnouncement(id)
+	if err != nil {
+		s.AjaxErr(err.Error())
+		return
+	}
+	s.Data["json"] = s.withRequestMeta(map[string]interface{}{
+		"status": 1,
+		"data":   announcementFormPayload(copyAnnouncementForForm(stored)),
+	})
+	s.ServeJSON()
+}
+
+// announcementFormPayload shapes a record for the modal's JavaScript. User ids
+// are always an array so the select can be cleared without special cases.
+func announcementFormPayload(item *file.Announcement) map[string]interface{} {
+	targets := make([]int, 0)
+	if item != nil {
+		targets = append(targets, item.TargetUserIds...)
+	}
+	payload := map[string]interface{}{
+		"id": 0, "title_zh": "", "title_en": "", "body_zh": "", "body_en": "",
+		"level": file.AnnouncementLevelInfo, "mode": file.AnnouncementModeModal,
+		"pinned": false, "published": false, "include_admin": false,
+		"start_at": "", "end_at": "", "target_user_ids": targets,
+	}
+	if item == nil {
+		return payload
+	}
+	payload["id"] = item.Id
+	payload["title_zh"] = item.TitleZH
+	payload["title_en"] = item.TitleEN
+	payload["body_zh"] = item.BodyZH
+	payload["body_en"] = item.BodyEN
+	payload["level"] = item.Level
+	payload["mode"] = item.Mode
+	payload["pinned"] = item.Pinned
+	payload["published"] = item.Published
+	payload["include_admin"] = item.IncludeAdmin
+	payload["start_at"] = item.StartAt
+	payload["end_at"] = item.EndAt
+	return payload
 }
 
 // copyAnnouncementForForm snapshots an editable record for the template.
