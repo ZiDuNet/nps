@@ -136,12 +136,12 @@
                     <div class="registration-field__control">
                         {{if $field.Optional}}<label class="registration-optional"><input type="checkbox" name="config_enabled_{{$field.Key}}" value="1" data-registration-enabled="{{$field.Key}}" data-registration-enabled-value="{{if $field.Enabled}}1{{else}}0{{end}}"{{if $field.Enabled}} checked{{end}}><span data-i18n-zh="启用并写入此项" data-i18n-en="Enable and write this setting">启用并写入此项</span></label>{{end}}
                         {{if eq $field.Type "bool"}}
-                        <select id="registration-config-{{$field.Key}}" class="form-control" name="config_{{$field.Key}}" data-registration-input="{{$field.Key}}">
+                        <select id="registration-config-{{$field.Key}}" class="form-control" name="config_{{$field.Key}}" data-registration-input="{{$field.Key}}" data-registration-value="{{$field.Value}}">
                             <option value="true"{{if eq $field.Value "true"}} selected{{end}}>true / 启用</option>
                             <option value="false"{{if eq $field.Value "false"}} selected{{end}}>false / 关闭</option>
                         </select>
                         {{else if eq $field.Type "select"}}
-                        <select id="registration-config-{{$field.Key}}" class="form-control" name="config_{{$field.Key}}" data-registration-input="{{$field.Key}}">{{range $option := $field.Options}}<option value="{{$option}}"{{if eq $field.Value $option}} selected{{end}}>{{$option}}</option>{{end}}</select>
+                        <select id="registration-config-{{$field.Key}}" class="form-control" name="config_{{$field.Key}}" data-registration-input="{{$field.Key}}" data-registration-value="{{$field.Value}}">{{range $option := $field.Options}}<option value="{{$option}}"{{if eq $field.Value $option}} selected{{end}}>{{$option}}</option>{{end}}</select>
                         {{else if eq $field.Type "secret"}}
                         <div class="input-group">
                             <input id="registration-config-{{$field.Key}}" class="form-control" type="password" name="config_{{$field.Key}}" data-registration-input="{{$field.Key}}" placeholder="{{if $field.Present}}已配置，留空保持{{else}}未配置{{end}}" autocomplete="new-password">
@@ -202,11 +202,16 @@ $(function () {
         event.preventDefault();
         if (!validateNpsForm(this, true)) return;
         var dirty = {};
-        form.find('[data-registration-input][data-registration-value]').each(function () {
+        form.find('[data-registration-input]').each(function () {
             var key = $(this).attr('data-registration-input');
             if (!key) return;
-            var original = this.getAttribute('data-registration-value') || '';
-            if (this.value !== original) dirty[key] = true;
+            if (this.hasAttribute('data-registration-value')) {
+                var original = this.getAttribute('data-registration-value') || '';
+                if (this.value !== original) dirty[key] = true;
+            } else if (this.type === 'password' && this.value !== '') {
+                // Secrets are never echoed, so any entered value is a change.
+                dirty[key] = true;
+            }
         });
         form.find('[data-registration-enabled]').each(function () {
             var key = $(this).attr('data-registration-enabled');
