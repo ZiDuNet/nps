@@ -19,11 +19,29 @@ import (
 	"ehang.io/nps/lib/settings"
 	"ehang.io/nps/lib/store"
 	"github.com/astaxie/beego"
+	beecontext "github.com/astaxie/beego/context"
 )
 
 func TestServerConfigTemplateParses(t *testing.T) {
 	if _, err := template.ParseFiles("../views/global/config.html"); err != nil {
 		t.Fatalf("server config template does not parse: %v", err)
+	}
+}
+
+func TestServerConfigTemplateSkipsUnchangedSave(t *testing.T) {
+	content, err := os.ReadFile("../views/global/config.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := string(content)
+	for _, marker := range []string{
+		"var dirtySubmitted = payload.some(function (item) { return item.name === 'config_dirty'; });",
+		"if (!dirtySubmitted) {",
+		"npsNotify('info', localText('配置未发生变化', 'No changes to save'));",
+	} {
+		if !strings.Contains(template, marker) {
+			t.Fatalf("server config template is missing the unchanged-save short circuit %q", marker)
+		}
 	}
 }
 
@@ -995,6 +1013,31 @@ func TestParseServerConfigUpdatesCanOmitOptionalSetting(t *testing.T) {
 	}
 }
 
+func TestParseServerConfigUpdatesAllowsEmptyDelta(t *testing.T) {
+	form := url.Values{"config_delta": {"1"}}
+	request := httptest.NewRequest("POST", "/global/config/save", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	updates, err := parseServerConfigUpdates(request, npsconf.ServerConfigDefaults)
+	if err != nil {
+		t.Fatalf("saving an unchanged page must not fail: %v", err)
+	}
+	if len(updates) != 0 {
+		t.Fatalf("unchanged page produced updates: %+v", updates)
+	}
+}
+
+func TestParseServerConfigUpdatesRejectsMissingDelta(t *testing.T) {
+	form := url.Values{
+		"config_web_port": {"8081"},
+		"config_dirty":    {"web_port"},
+	}
+	request := httptest.NewRequest("POST", "/global/config/save", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if _, err := parseServerConfigUpdates(request, npsconf.ServerConfigDefaults); !errors.Is(err, errServerConfigFormNeedsRefresh) {
+		t.Fatalf("missing config_delta should require a refresh, got %v", err)
+	}
+}
+
 func TestParseGeneralServerConfigUpdatesIgnoresDedicatedPageSettingsAndRelationships(t *testing.T) {
 	defaults := serverConfigKeyValues(npsconf.ServerConfigDefaults)
 	form := url.Values{}
@@ -1156,5 +1199,196 @@ func TestRunningUnderServiceManagerFindsTrailingServiceMarker(t *testing.T) {
 	os.Args = []string{"nps", "-conf_path=/tmp/nps"}
 	if runningUnderServiceManager() {
 		t.Fatal("foreground process was incorrectly classified as a service")
+	}
+}
+
+func newGlobalServerConfigTestController(t *testing.T, action string, form url.Values) (*GlobalController, *httptest.ResponseRecorder) {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodPost, "http://console.test/global/config/save", strings.NewReader(form.Encode()))
+	request.Host = "console.test"
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	recorder := httptest.NewRecorder()
+	ctx := beecontext.NewContext()
+	ctx.Reset(recorder, request)
+	session := &clientPermissionSession{values: map[interface{}]interface{}{
+		"auth":    true,
+		"isAdmin": true,
+	}}
+	ctx.Input.CruSession = session
+	controller := &GlobalController{}
+	controller.Init(ctx, "GlobalController", action, controller)
+	controller.CruSession = session
+	return controller, recorder
+}
+
+func assertSettingsSnapshotUnchanged(t *testing.T, before, after map[string]string) {
+	t.Helper()
+	if len(before) != len(after) {
+		t.Fatalf("no-op save changed the SQLite settings snapshot: %d -> %d keys", len(before), len(after))
+	}
+	for key, value := range before {
+		if after[key] != value {
+			t.Fatalf("no-op save changed SQLite setting %s: %q -> %q", key, value, after[key])
+		}
+	}
+}
+
+func TestSaveConfigEmptyDeltaIsNoop(t *testing.T) {
+	path := withSettingsFixture(t, "web_port=8081\nregister_email_verify=false\n")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settingsBefore := settings.Snapshot()
+
+	controller, recorder := newGlobalServerConfigTestController(t, "SaveConfig", url.Values{"config_delta": {"1"}})
+	controller.SaveConfig()
+
+	response := readClientPermissionResponse(t, recorder)
+	if response["status"] != float64(1) {
+		t.Fatalf("save response = %#v", response)
+	}
+	if response["msg"] != "配置未发生变化" {
+		t.Fatalf("msg = %v, want 配置未发生变化", response["msg"])
+	}
+	if changed, ok := response["changed"]; !ok || changed != nil {
+		t.Fatalf("changed = %#v, want an empty set", changed)
+	}
+	if response["restart_required"] != false {
+		t.Fatalf("restart_required = %#v, want false", response["restart_required"])
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatalf("no-op save rewrote nps.conf:\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+	assertSettingsSnapshotUnchanged(t, settingsBefore, settings.Snapshot())
+}
+
+func TestSaveConfigMissingDeltaIsRejected(t *testing.T) {
+	path := withSettingsFixture(t, "web_port=8081\nregister_email_verify=false\n")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	controller, recorder := newGlobalServerConfigTestController(t, "SaveConfig", url.Values{
+		"config_dirty":    {"web_port"},
+		"config_web_port": {"18081"},
+	})
+	runClientPermissionAction(t, controller.SaveConfig)
+
+	response := readClientPermissionResponse(t, recorder)
+	if response["code"] != "error" || response["status"] != float64(0) {
+		t.Fatalf("stale page save = %#v", response)
+	}
+	if response["msg"] != errServerConfigFormNeedsRefresh.Error() {
+		t.Fatalf("msg = %v, want %v", response["msg"], errServerConfigFormNeedsRefresh)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatalf("stale page save rewrote nps.conf:\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+}
+
+func TestSaveConfigChangedFieldStillWrites(t *testing.T) {
+	path := withSettingsFixture(t, "web_port=8081\nregister_email_verify=false\n")
+
+	controller, recorder := newGlobalServerConfigTestController(t, "SaveConfig", url.Values{
+		"config_delta":    {"1"},
+		"config_dirty":    {"web_port"},
+		"config_web_port": {"18081"},
+	})
+	controller.SaveConfig()
+
+	response := readClientPermissionResponse(t, recorder)
+	if response["status"] != float64(1) {
+		t.Fatalf("save response = %#v", response)
+	}
+	changed, ok := response["changed"].([]interface{})
+	if !ok || len(changed) != 1 || changed[0] != "web_port" {
+		t.Fatalf("changed = %#v, want [web_port]", response["changed"])
+	}
+	if response["restart_required"] != true {
+		t.Fatalf("restart_required = %#v, want true", response["restart_required"])
+	}
+	if hot, ok := response["hot_reloaded"]; !ok || hot != nil {
+		t.Fatalf("hot_reloaded = %#v, want an empty set", hot)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(content), "web_port=18081") {
+		t.Fatalf("changed field was not persisted: %s", content)
+	}
+}
+
+func TestSaveRegistrationEmptyDeltaIsNoop(t *testing.T) {
+	path := withSettingsFixture(t, "web_port=8081\nregister_email_verify=false\n")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	controller, recorder := newGlobalServerConfigTestController(t, "SaveRegistration", url.Values{"config_delta": {"1"}})
+	controller.SaveRegistration()
+
+	response := readClientPermissionResponse(t, recorder)
+	if response["status"] != float64(1) {
+		t.Fatalf("registration save response = %#v", response)
+	}
+	if response["msg"] != "用户注册配置未发生变化" {
+		t.Fatalf("msg = %v, want 用户注册配置未发生变化", response["msg"])
+	}
+	if changed, ok := response["changed"]; !ok || changed != nil {
+		t.Fatalf("changed = %#v, want an empty set", changed)
+	}
+	if response["restart_required"] != false {
+		t.Fatalf("restart_required = %#v, want false", response["restart_required"])
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatalf("no-op registration save rewrote nps.conf:\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+}
+
+func TestSaveCertificateConfigEmptyDeltaIsNoop(t *testing.T) {
+	path := withSettingsFixture(t, "web_port=8081\n")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	controller, recorder := newGlobalServerConfigTestController(t, "SaveCertificateConfig", url.Values{"config_delta": {"1"}})
+	controller.SaveCertificateConfig()
+
+	response := readClientPermissionResponse(t, recorder)
+	if response["status"] != float64(1) {
+		t.Fatalf("certificate save response = %#v", response)
+	}
+	if response["msg"] != "证书配置未发生变化" {
+		t.Fatalf("msg = %v, want 证书配置未发生变化", response["msg"])
+	}
+	if changed, ok := response["changed"]; !ok || changed != nil {
+		t.Fatalf("changed = %#v, want an empty set", changed)
+	}
+	if response["restart_required"] != false {
+		t.Fatalf("restart_required = %#v, want false", response["restart_required"])
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatalf("no-op certificate save rewrote nps.conf:\nbefore:\n%s\nafter:\n%s", before, after)
 	}
 }

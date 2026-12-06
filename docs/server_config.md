@@ -29,6 +29,9 @@ Docker 部署时可在容器内设置 `NPS_WEB_IP=0.0.0.0` 让前置代理访问
 设置 `http_forwarded_trust_mode=strict` 后，只有 TCP 对端命中
 `trusted_proxy_ips` 时才会采用这些请求头。
 
+「保存配置」只提交发生变化的字段：没有任何改动（或改回原值）时提示
+「配置未发生变化」，不会写 `nps.conf` 或 SQLite 设置。
+
 当前 Web 管理面板不执行全局同源/Origin 校验。反向代理应保留正确的 `Host`，
 并按需设置 `X-Forwarded-Host` 和 `X-Forwarded-Proto`；`web_base_url` 只负责
 子路径部署，不等于安全边界。

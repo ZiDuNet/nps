@@ -1559,9 +1559,11 @@ func requestedServerConfigDirtyKeys(request *http.Request, allowed []string) (ma
 		}
 		dirty[key] = struct{}{}
 	}
-	if len(dirty) == 0 {
-		return nil, errServerConfigFormNeedsRefresh
-	}
+	// A delta request with no changed keys is a legitimate no-op: the operator
+	// opened the page and saved without editing anything, or reverted the field
+	// before saving. Treating that as a stale page made a plain save look like a
+	// version mismatch. The config_delta marker already proves the page is
+	// current, so an empty delta simply produces no updates.
 	return dirty, nil
 }
 
@@ -2021,9 +2023,15 @@ func (s *GlobalController) SaveCertificateConfig() {
 		return
 	}
 	s.auditMutation("global.certificate_config.update", "nps.conf", 0, 0, "", nil, map[string]string{"changed": strconv.Itoa(len(changed))})
+	message := "证书设置已保存，需要重启 NPS 才会生效"
+	if len(changed) == 0 {
+		// An empty delta is a no-op; promising a restart here would contradict
+		// restart_required=false in the same response.
+		message = "证书配置未发生变化"
+	}
 	s.Data["json"] = s.withRequestMeta(map[string]interface{}{
 		"status":           1,
-		"msg":              "证书设置已保存，需要重启 NPS 才会生效",
+		"msg":              message,
 		"changed":          changed,
 		"restart_required": len(changed) > 0,
 	})

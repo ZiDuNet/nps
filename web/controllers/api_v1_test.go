@@ -1105,3 +1105,52 @@ func TestAPIV1GlobalConfigSaveJSONUpdatesOptionalSetting(t *testing.T) {
 		t.Fatalf("unsubmitted boot setting was removed: %s", content)
 	}
 }
+
+func TestAPIV1GlobalConfigSaveEmptyBodyIsNoop(t *testing.T) {
+	withAPIV1TestAuthKey(t)
+	path := withSettingsFixture(t, "web_port=8081\napi_hmac_enabled=true\napi_hmac_time_window=60\napi_legacy_md5_enabled=true\n")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settingsBefore := settings.Snapshot()
+
+	controller, recorder := newAPIV1TestController(
+		t,
+		http.MethodPost,
+		"/api/v1/global/config?"+apiV1SignedQuery().Encode(),
+		strings.NewReader(""),
+		"application/x-www-form-urlencoded",
+	)
+	controller.Prepare()
+	runClientPermissionAction(t, controller.GlobalConfigSave)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d: %s", recorder.Code, http.StatusOK, recorder.Body.String())
+	}
+	payload := readAPIV1JSON(t, recorder)
+	if payload["status"] != float64(1) {
+		t.Fatalf("empty save envelope = %#v", payload)
+	}
+	data, ok := payload["data"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("empty save data = %#v", payload["data"])
+	}
+	if payload["msg"] != "配置未发生变化" {
+		t.Fatalf("msg = %v, want 配置未发生变化", payload["msg"])
+	}
+	if changed, ok := data["changed"]; !ok || changed != nil {
+		t.Fatalf("data.changed = %#v, want an empty set", changed)
+	}
+	if data["restart_required"] != false {
+		t.Fatalf("data.restart_required = %#v, want false", data["restart_required"])
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatalf("empty API save rewrote nps.conf:\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+	assertSettingsSnapshotUnchanged(t, settingsBefore, settings.Snapshot())
+}

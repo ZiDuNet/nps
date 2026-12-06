@@ -2,6 +2,19 @@
 
 所有重要变更记录在此。
 
+## [Unreleased]
+
+### Fixed
+
+- 修复「系统配置 → 服务端配置」页无改动点「保存配置」误报“配置页版本过旧或未加载修改标记，请刷新页面后重试”：`config_delta=1` 且没有任何 `config_dirty` 的提交现在按空操作处理，返回 `status=1`「配置未发生变化」，不写 `nps.conf`、不改 SQLite 设置、不触发热重载；只有缺少 `config_delta` 的旧页面仍提示刷新。
+- 证书配置页空保存不再出现「已保存，需要重启 NPS」与 `restart_required=false` 的矛盾提示，改为「证书配置未发生变化」。
+- 服务端配置页在没有任何变更时直接提示「配置未发生变化」，不再发送保存请求。
+
+### Compatibility
+
+- 无新增/删除/改名配置字段，无默认值变化，`nps.conf` 与 SQLite schema 不变。
+- `/global/config/save`、`/global/registration/save`、`/global/certificate/config` 与 `POST /api/v1/global/config` 的空提交由错误响应改为“无变化”成功响应；缺少 `config_delta` 的提交仍保持 fail-closed。Bridge 协议、CLI 与 NPC 兼容性不变。
+
 ## [1.1.59] - 2026-12-04
 
 ### Fixed

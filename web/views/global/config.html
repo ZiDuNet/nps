@@ -605,9 +605,18 @@ $(function () {
     });
     form.on('submit', function (event) {
         event.preventDefault();
+        var payload = configSubmitPayload();
+        var dirtySubmitted = payload.some(function (item) { return item.name === 'config_dirty'; });
+        if (!dirtySubmitted) {
+            // Nothing changed (or every edit was reverted). Saving would only
+            // round-trip an empty delta, so tell the operator directly instead
+            // of asking the server to confirm a no-op.
+            npsNotify('info', localText('配置未发生变化', 'No changes to save'));
+            return;
+        }
         var save = $('#server-config-save');
         save.prop('disabled', true);
-        $.ajax({type: 'POST', url: '{{.web_base_url}}/global/config/save', data: configSubmitPayload(), dataType: 'json'}).done(function (response) {
+        $.ajax({type: 'POST', url: '{{.web_base_url}}/global/config/save', data: payload, dataType: 'json'}).done(function (response) {
             if (!response || !response.status) {
                 npsNotify('error', (response && response.msg) || localText('配置保存失败', 'Failed to save'));
                 return;
