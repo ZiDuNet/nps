@@ -700,7 +700,9 @@ POST /global/certificate/config/
 `web_key_file`、`ip_register_cert_file`、`ip_register_key_file`、
 `tls_enable` 和 `tls_bridge_port`。保存会保留注释、自定义项及其他未提交配置；
 Bridge TLS 证书会立即校验并热加载；其他监听或 TLS 开关字段保存后，
-`restart_required` 表示是否需要重启 NPS。
+`restart_required` 表示是否需要重启 NPS。提交的字段没有任何实际变化时返回
+`status=1`、`msg` 为「证书配置未发生变化」、`changed` 为 `null`、
+`restart_required=false`，不写 `nps.conf`。
 
 ---
 
