@@ -1559,9 +1559,11 @@ func requestedServerConfigDirtyKeys(request *http.Request, allowed []string) (ma
 		}
 		dirty[key] = struct{}{}
 	}
-	if len(dirty) == 0 {
-		return nil, errServerConfigFormNeedsRefresh
-	}
+	// A delta request with no changed keys is a legitimate no-op: the operator
+	// opened the page and saved without editing anything, or reverted the field
+	// before saving. Treating that as a stale page made a plain save look like a
+	// version mismatch. The config_delta marker already proves the page is
+	// current, so an empty delta simply produces no updates.
 	return dirty, nil
 }
 

@@ -995,6 +995,31 @@ func TestParseServerConfigUpdatesCanOmitOptionalSetting(t *testing.T) {
 	}
 }
 
+func TestParseServerConfigUpdatesAllowsEmptyDelta(t *testing.T) {
+	form := url.Values{"config_delta": {"1"}}
+	request := httptest.NewRequest("POST", "/global/config/save", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	updates, err := parseServerConfigUpdates(request, npsconf.ServerConfigDefaults)
+	if err != nil {
+		t.Fatalf("saving an unchanged page must not fail: %v", err)
+	}
+	if len(updates) != 0 {
+		t.Fatalf("unchanged page produced updates: %+v", updates)
+	}
+}
+
+func TestParseServerConfigUpdatesRejectsMissingDelta(t *testing.T) {
+	form := url.Values{
+		"config_web_port": {"8081"},
+		"config_dirty":    {"web_port"},
+	}
+	request := httptest.NewRequest("POST", "/global/config/save", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if _, err := parseServerConfigUpdates(request, npsconf.ServerConfigDefaults); !errors.Is(err, errServerConfigFormNeedsRefresh) {
+		t.Fatalf("missing config_delta should require a refresh, got %v", err)
+	}
+}
+
 func TestParseGeneralServerConfigUpdatesIgnoresDedicatedPageSettingsAndRelationships(t *testing.T) {
 	defaults := serverConfigKeyValues(npsconf.ServerConfigDefaults)
 	form := url.Values{}
