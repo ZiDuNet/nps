@@ -100,6 +100,48 @@ func (s *BaseController) pendingAnnouncementViews() ([]announcementView, string)
 	return views, principal
 }
 
+// announcementInboxView is the message-center payload. It deliberately omits
+// the bodies: the panel lists titles only, and the body is fetched when the
+// reader opens one notice.
+type announcementInboxView struct {
+	Id        int
+	TitleZH   string
+	TitleEN   string
+	Level     string
+	Mode      string
+	Pinned    bool
+	Acked     bool
+	StartAt   string
+	CreatedAt string
+}
+
+// announcementInboxViews returns the notices the bell should list for the
+// current principal plus the unread count rendered in the badge.
+func (s *BaseController) announcementInboxViews() ([]announcementInboxView, int) {
+	isAdmin, userID, clientID := s.announcementPrincipal()
+	principal := file.AnnouncementPrincipalKey(isAdmin, userID, clientID)
+	if principal == "" {
+		return nil, 0
+	}
+	items := file.GetDb().InboxAnnouncements(isAdmin, userID, clientID, time.Now())
+	views := make([]announcementInboxView, 0, len(items))
+	unread := 0
+	for _, item := range items {
+		if item.Announcement == nil {
+			continue
+		}
+		if !item.Acked {
+			unread++
+		}
+		views = append(views, announcementInboxView{
+			Id: item.Announcement.Id, TitleZH: item.Announcement.TitleZH, TitleEN: item.Announcement.TitleEN,
+			Level: item.Announcement.Level, Mode: item.Announcement.Mode, Pinned: item.Announcement.Pinned,
+			Acked: item.Acked, StartAt: item.Announcement.StartAt, CreatedAt: item.Announcement.CreatedAt,
+		})
+	}
+	return views, unread
+}
+
 // announcementEpoch identifies the current login so "closed but not read"
 // notices can reappear after the next sign-in without relying on a cookie.
 func (s *BaseController) announcementEpoch() string {
@@ -432,6 +474,47 @@ func (s *AnnouncementController) Preview() {
 func (s *AnnouncementController) Pending() {
 	views, _ := s.pendingAnnouncementViews()
 	s.Data["json"] = s.withRequestMeta(map[string]interface{}{"status": 1, "data": views})
+	s.ServeJSON()
+}
+
+// Inbox is the JSON form of the message-center list. The console renders the
+// same data server-side, so this endpoint mainly serves refresh and tests.
+func (s *AnnouncementController) Inbox() {
+	views, unread := s.announcementInboxViews()
+	s.Data["json"] = s.withRequestMeta(map[string]interface{}{
+		"status": 1, "data": views, "unread": unread,
+	})
+	s.ServeJSON()
+}
+
+// View returns one notice's rendered body for the reader. It enforces the same
+// targeting and expiry rules as the inbox, so guessing an id cannot leak a
+// notice addressed to someone else.
+func (s *AnnouncementController) View() {
+	if !s.RequirePost() {
+		return
+	}
+	id := s.GetIntNoErr("id")
+	if id <= 0 {
+		s.AjaxErr("公告参数无效")
+		return
+	}
+	isAdmin, userID, clientID := s.announcementPrincipal()
+	item, acked, _ := file.GetDb().AnnouncementVisibleTo(id, isAdmin, userID, clientID, time.Now())
+	if item == nil {
+		s.AjaxErr("公告不存在或已下线")
+		return
+	}
+	view := announcementViewOf(item)
+	s.Data["json"] = s.withRequestMeta(map[string]interface{}{
+		"status": 1,
+		"data": map[string]interface{}{
+			"id": view.Id, "title_zh": view.TitleZH, "title_en": view.TitleEN,
+			"body_zh": string(view.BodyZH), "body_en": string(view.BodyEN),
+			"level": view.Level, "mode": view.Mode, "pinned": view.Pinned,
+			"acked": acked,
+		},
+	})
 	s.ServeJSON()
 }
 

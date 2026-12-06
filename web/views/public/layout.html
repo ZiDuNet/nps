@@ -53,7 +53,7 @@
     <script src="{{.web_base_url}}/static/js/echarts.min.js?v={{.version}}"></script>
     <script src="{{.web_base_url}}/static/js/inspinia.js?v={{.version}}"></script>
     <script src="{{.web_base_url}}/static/js/language.js?v={{.version}}&ui=20261110-client-select1" type="text/javascript"></script>
-    <script src="{{.web_base_url}}/static/js/nps-announcement.js?v={{.version}}&ui=20261206-ann1" type="text/javascript"></script>
+    <script src="{{.web_base_url}}/static/js/nps-announcement.js?v={{.version}}&ui=20261206-inbox1" type="text/javascript"></script>
     <script src="{{.web_base_url}}/static/js/nps-certificate.js?v={{.version}}&ui=20261029-3"></script>
 
 </head>
@@ -207,6 +207,27 @@
                             <span id="nps-version-update" class="nps-topbar-version__update" hidden></span>
                         </a>
                     </li>
+                    <li class="nps-inbox-item">
+                        <button type="button" class="nps-inbox-toggle{{if .announcementUnread}} has-unread{{end}}" id="nps-inbox-toggle" aria-label="消息中心" data-aria-label-zh="消息中心" data-aria-label-en="Message center" data-title-zh="消息中心" data-title-en="Message center" aria-haspopup="true" aria-expanded="false" aria-controls="nps-inbox-panel">
+                            <i class="fa fa-bell" aria-hidden="true"></i>
+                            <span id="nps-inbox-badge" class="nps-inbox-badge"{{if not .announcementUnread}} hidden{{end}}>{{if .announcementUnread}}{{.announcementUnread}}{{end}}</span>
+                        </button>
+                        <div id="nps-inbox-panel" class="nps-inbox-panel" role="dialog" aria-label="消息中心" data-aria-label-zh="消息中心" data-aria-label-en="Message center" hidden>
+                            <div class="nps-inbox-head">
+                                <strong><i class="fa fa-bell-o" aria-hidden="true"></i><span data-i18n-zh="消息中心" data-i18n-en="Message center">消息中心</span></strong>
+                                <span class="nps-inbox-head-count"><span data-i18n-zh="未读" data-i18n-en="Unread">未读</span><b id="nps-inbox-unread">0</b></span>
+                            </div>
+                            <div class="nps-inbox-scroll">
+                                <div class="nps-inbox-section-title" data-i18n-zh="未读" data-i18n-en="Unread">未读</div>
+                                <div id="nps-inbox-unread-list" class="nps-inbox-list"></div>
+                                <div id="nps-inbox-empty-unread" class="nps-inbox-empty" data-i18n-zh="没有未读消息" data-i18n-en="You're all caught up">没有未读消息</div>
+                                <div class="nps-inbox-section-title" data-i18n-zh="历史" data-i18n-en="History">历史</div>
+                                <div id="nps-inbox-history-list" class="nps-inbox-list"></div>
+                                <div id="nps-inbox-empty-history" class="nps-inbox-empty" data-i18n-zh="暂无历史消息" data-i18n-en="No history yet">暂无历史消息</div>
+                            </div>
+                            <div class="nps-inbox-foot"><span data-i18n-zh="共" data-i18n-en="Total">共</span><b id="nps-inbox-total">0</b><span data-i18n-zh="条消息" data-i18n-en="messages">条消息</span></div>
+                        </div>
+                    </li>
                     <li>
                         <button type="button" onclick="toggleTheme()" class="theme-toggle" id="theme-toggle" aria-label="切换主题" data-aria-label-zh="切换主题" data-aria-label-en="Toggle theme" data-title-zh="切换主题" data-title-en="Toggle theme" aria-pressed="false">
                             <i class="fa fa-moon" id="theme-icon"></i>
@@ -355,6 +376,37 @@
     .nps-ann-body th, .nps-ann-body td { padding: 5px 8px; border: 1px solid var(--nps-line, #d7dee8); text-align: left; }
     .nps-ann-card { border: 1px solid var(--nps-line, #d7dee8); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; background: var(--nps-surface, #fff); }
     .nps-ann-card .nps-ann-body { max-height: 4.5em; overflow: hidden; }
+    .nps-inbox-item { position: relative; }
+    .nps-inbox-toggle { position: relative; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--nps-muted, #66788a); font-size: 16px; line-height: 36px; }
+    .nps-inbox-toggle:hover, .nps-inbox-toggle[aria-expanded="true"] { color: var(--nps-primary, #2f7dd1); background: var(--nps-primary-soft, rgba(47, 125, 209, .1)); }
+    .nps-inbox-toggle.has-unread { color: var(--nps-primary, #2f7dd1); }
+    .nps-inbox-badge { position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--nps-danger, #c0392b); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--nps-surface, #fff); }
+    .nps-inbox-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 1080; display: flex; flex-direction: column; width: 360px; max-width: calc(100vw - 24px); max-height: min(60vh, 520px); overflow: hidden; border: 1px solid var(--nps-line, #d7dee8); border-radius: 12px; background: var(--nps-surface, #fff); color: var(--nps-ink, #1f2d3d); box-shadow: 0 18px 44px rgba(15, 32, 55, .2); }
+    .nps-inbox-panel[hidden] { display: none; }
+    .nps-inbox-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--nps-line, #d7dee8); }
+    .nps-inbox-head strong { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; }
+    .nps-inbox-head-count { display: inline-flex; align-items: center; gap: 5px; color: var(--nps-muted, #66788a); font-size: 12px; }
+    .nps-inbox-head-count b { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--nps-primary-soft, rgba(47, 125, 209, .1)); color: var(--nps-primary, #2f7dd1); font-size: 11px; line-height: 18px; text-align: center; }
+    .nps-inbox-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 8px 10px; }
+    .nps-inbox-section-title { padding: 8px 8px 4px; color: var(--nps-muted, #66788a); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+    .nps-inbox-list { display: flex; flex-direction: column; }
+    .nps-inbox-row { display: flex; align-items: flex-start; gap: 9px; width: 100%; padding: 9px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+    .nps-inbox-row:hover { background: color-mix(in srgb, var(--nps-ink, #1f2d3d) 6%, transparent); }
+    .nps-inbox-row:focus-visible { outline: 2px solid var(--nps-primary, #2f7dd1); outline-offset: -2px; }
+    .nps-inbox-dot { flex: none; width: 7px; height: 7px; margin-top: 7px; border-radius: 50%; background: var(--nps-primary, #2f7dd1); }
+    .nps-inbox-main { flex: 1 1 auto; min-width: 0; }
+    .nps-inbox-title { display: block; overflow: hidden; color: var(--nps-ink, #1f2d3d); font-size: 13px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+    .nps-inbox-row.is-unread .nps-inbox-title { font-weight: 650; }
+    .nps-inbox-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; color: var(--nps-muted, #66788a); font-size: 11px; }
+    .nps-inbox-row.is-read .nps-inbox-title { color: var(--nps-muted, #66788a); font-weight: 500; }
+    .nps-inbox-row.is-read .nps-inbox-dot { background: transparent; box-shadow: inset 0 0 0 1px var(--nps-line-strong, #c3cedb); }
+    .nps-inbox-empty { display: none; padding: 12px 10px 16px; color: var(--nps-muted, #66788a); font-size: 12px; text-align: center; }
+    .nps-inbox-empty.is-visible { display: block; }
+    .nps-inbox-foot { padding: 9px 16px; border-top: 1px solid var(--nps-line, #d7dee8); color: var(--nps-muted, #66788a); font-size: 11px; text-align: right; }
+    .nps-inbox-foot b { margin: 0 3px; color: var(--nps-ink, #1f2d3d); }
+    @media (max-width: 767.98px) {
+        .nps-inbox-panel { position: fixed; top: 56px; right: 12px; left: 12px; width: auto; max-width: none; max-height: calc(100vh - 80px); }
+    }
 </style>
 
 <div id="nps-announcement-source" hidden>
@@ -363,6 +415,12 @@
         <div data-body-zh>{{.BodyZH}}</div>
         <div data-body-en>{{.BodyEN}}</div>
     </div>
+    {{end}}
+</div>
+
+<div id="nps-inbox-source" hidden>
+    {{range .announcementInbox}}
+    <div data-inbox-id="{{.Id}}" data-inbox-level="{{.Level}}" data-inbox-pinned="{{.Pinned}}" data-inbox-acked="{{.Acked}}" data-inbox-created="{{.CreatedAt}}" data-inbox-start="{{.StartAt}}" data-inbox-title-zh="{{.TitleZH}}" data-inbox-title-en="{{.TitleEN}}"></div>
     {{end}}
 </div>
 
@@ -389,7 +447,7 @@
 </div>
 
 <script>
-    window.nps = { "web_base_url": "{{.web_base_url}}", "version": "{{.version}}", "repository": "{{.github_repository}}", "announcementEpoch": "{{.announcementEpoch}}" };
+    window.nps = { "web_base_url": "{{.web_base_url}}", "version": "{{.version}}", "repository": "{{.github_repository}}", "announcementEpoch": "{{.announcementEpoch}}", "announcementUnread": {{if .announcementUnread}}{{.announcementUnread}}{{else}}0{{end}} };
 
     // Progressive disclosure keeps long operational forms scannable without
     // disabling or removing values from the form. The first two groups remain

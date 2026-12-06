@@ -82,6 +82,15 @@ nonce 存储后再将其暴露到多副本环境。只有共享 nonce 存储才�
 | 审计 | `/api/v1/audit` | `GET`、`POST`（管理员查看全部；普通用户仅查看所属资源） |
 | 连接日志 | `/api/v1/audit/connections` | `GET`、`POST`（管理员查看全部；普通用户仅查看所属客户端） |
 
+`POST /api/v1/global/config` 只提交需要变更的字段，未提交的字段保持不变。请求体
+中没有可识别的服务端配置字段时（空 body，或只含未知、拼错的键）按空操作处理：
+返回 `status=1`、`msg` 为「配置未发生变化」、`data.changed` 为空数组 `[]`、
+`data.restart_required` 为 `false`、`data.hot_reloaded` 为空；不写 `nps.conf`、
+不改 SQLite 业务设置、不触发热重载，也不产生审计记录。`/api/v1/global/config`
+由服务端自动补 `config_delta=1`；面板与历史接口（`/global/config/save`、
+`/global/registration/save`、`/global/certificate/config`）的整表单提交必须由
+页面携带该标记，缺少标记的请求返回“配置页版本过旧或未加载修改标记，请刷新页面后重试”。
+
 审计和连接日志使用相同的分页参数。连接日志支持
 `kind=bridge|tunnel|host`、`action=bridge.connected|bridge.disconnected|bridge.auth_failed|bridge.failed|bridge.channel|bridge.update|proxy.connection`、`result=success|failure`、
 `bridge_transport=tcp|tls|kcp|ws|wss|quic|http3` 和 `search`。

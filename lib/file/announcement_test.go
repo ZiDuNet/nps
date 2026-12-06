@@ -217,6 +217,78 @@ func TestAckAnnouncementIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestInboxAnnouncementsKeepsReadHistory(t *testing.T) {
+	db := newAnnouncementTestDb(t)
+	now := time.Now()
+	past := now.Add(-time.Hour).Format(announcementTimeLayout)
+
+	active := newTestAnnouncement(t, db, nil)
+	expired := newTestAnnouncement(t, db, func(a *Announcement) { a.EndAt = past })
+	expiredRead := newTestAnnouncement(t, db, func(a *Announcement) { a.EndAt = past })
+	withdrawn := newTestAnnouncement(t, db, func(a *Announcement) { a.Published = false })
+	pinned := newTestAnnouncement(t, db, func(a *Announcement) { a.Pinned = true })
+	forOther := newTestAnnouncement(t, db, func(a *Announcement) { a.TargetUserIds = []int{9} })
+
+	for _, id := range []int{expiredRead.Id, withdrawn.Id} {
+		if err := db.AckAnnouncement(id, "u:5"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	items := db.InboxAnnouncements(false, 5, 0, now)
+	state := map[int]AnnouncementInboxItem{}
+	for _, item := range items {
+		state[item.Announcement.Id] = item
+	}
+	if _, ok := state[expired.Id]; ok {
+		t.Fatal("unread expired notice must not stay in the inbox")
+	}
+	if _, ok := state[withdrawn.Id]; ok {
+		t.Fatal("withdrawn notice must disappear from history too")
+	}
+	if _, ok := state[forOther.Id]; ok {
+		t.Fatal("notice targeted at another user leaked into the inbox")
+	}
+	if item, ok := state[expiredRead.Id]; !ok || !item.Acked || item.AckedAt <= 0 {
+		t.Fatalf("acknowledged expired notice should remain as history: %#v", item)
+	}
+	if item, ok := state[active.Id]; !ok || item.Acked {
+		t.Fatalf("active unread notice missing: %#v", item)
+	}
+	if len(items) == 0 || items[0].Announcement.Id != pinned.Id {
+		t.Fatalf("pinned notice must sort first, got %#v", items)
+	}
+}
+
+func TestAnnouncementVisibleToEnforcesTargeting(t *testing.T) {
+	db := newAnnouncementTestDb(t)
+	now := time.Now()
+	past := now.Add(-time.Hour).Format(announcementTimeLayout)
+
+	targeted := newTestAnnouncement(t, db, func(a *Announcement) { a.TargetUserIds = []int{5} })
+	expired := newTestAnnouncement(t, db, func(a *Announcement) { a.EndAt = past })
+	draft := newTestAnnouncement(t, db, func(a *Announcement) { a.Published = false })
+
+	if item, _, _ := db.AnnouncementVisibleTo(targeted.Id, false, 5, 0, now); item == nil {
+		t.Fatal("targeted user should be able to open the notice")
+	}
+	if item, _, _ := db.AnnouncementVisibleTo(targeted.Id, false, 6, 0, now); item != nil {
+		t.Fatal("guessing an id must not bypass targeting")
+	}
+	if item, _, _ := db.AnnouncementVisibleTo(expired.Id, false, 5, 0, now); item != nil {
+		t.Fatal("expired unread notice must not be readable")
+	}
+	if item, _, _ := db.AnnouncementVisibleTo(draft.Id, true, 0, 0, now); item != nil {
+		t.Fatal("draft notice must not be readable")
+	}
+	if err := db.AckAnnouncement(expired.Id, "u:5"); err != nil {
+		t.Fatal(err)
+	}
+	if item, acked, _ := db.AnnouncementVisibleTo(expired.Id, false, 5, 0, now); item == nil || !acked {
+		t.Fatal("acknowledged notice should stay readable as history")
+	}
+}
+
 func TestSaveAnnouncementKeepsReceiptsAndOwner(t *testing.T) {
 	db := newAnnouncementTestDb(t)
 	item := newTestAnnouncement(t, db, nil)

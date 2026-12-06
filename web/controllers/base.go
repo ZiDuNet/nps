@@ -244,9 +244,14 @@ func (s *BaseController) Prepare() {
 		views, principal := s.pendingAnnouncementViews()
 		s.Data["pendingAnnouncements"] = views
 		s.Data["announcementPrincipal"] = principal
+		s.Data["announcementInbox"] = []announcementInboxView{}
+		s.Data["announcementUnread"] = 0
 		s.Data["announcementEpoch"] = ""
 		if principal != "" {
 			s.Data["announcementEpoch"] = s.announcementEpoch()
+			inbox, unread := s.announcementInboxViews()
+			s.Data["announcementInbox"] = inbox
+			s.Data["announcementUnread"] = unread
 		}
 	}
 }

@@ -1,10 +1,16 @@
+<style>
+    .nps-ann-checks .form-check { display: flex; align-items: center; gap: 9px; padding: 7px 10px; margin: 0; border-radius: 8px; cursor: pointer; }
+    .nps-ann-checks .form-check:hover { background: color-mix(in srgb, var(--nps-ink, #1f2d3d) 6%, transparent); }
+    .nps-ann-checks .form-check-input { flex: none; width: 18px; height: 18px; margin: 0; cursor: pointer; }
+    .nps-ann-checks .form-check-label { margin: 0; cursor: pointer; }
+</style>
 <section class="form-page form-page-global" aria-labelledby="announcement-list-title">
     <header class="dashboard-page-header form-page-header">
         <div class="form-page-heading">
             <div class="dashboard-page-kicker" data-i18n-zh="运维通知" data-i18n-en="Operations notices">运维通知</div>
             <h1 id="announcement-list-title" data-i18n-zh="公告" data-i18n-en="Announcements">公告</h1>
-            <p data-i18n-zh="发布面向用户的公告。弹窗模式在用户登录后展示，仪表盘模式只在首页显示；用户点击“已阅读”后不再打扰，直接关闭则会在下次登录时再次展示。"
-               data-i18n-en="Publish notices for dashboard users. Modal notices appear after sign-in, banner notices stay on the dashboard. “Mark as read” stops the notice for that account; closing it shows it again next sign-in.">发布面向用户的公告。弹窗模式在用户登录后展示，仪表盘模式只在首页显示；用户点击“已阅读”后不再打扰，直接关闭则会在下次登录时再次展示。</p>
+            <p data-i18n-zh="发布面向用户的公告。所有公告都会出现在顶部消息中心；弹窗模式还会在用户登录后主动展示。用户点击“已阅读”后不再打扰，直接关闭则会在下次登录时再次展示。"
+               data-i18n-en="Publish notices for dashboard users. Every notice appears in the message center; modal notices also appear right after sign-in. “Mark as read” stops the notice for that account; closing it shows it again next sign-in.">发布面向用户的公告。所有公告都会出现在顶部消息中心；弹窗模式还会在用户登录后主动展示。用户点击“已阅读”后不再打扰，直接关闭则会在下次登录时再次展示。</p>
         </div>
         <div class="dashboard-page-actions form-page-actions">
             <button type="button" class="btn btn-primary" id="announcement-create"><i class="fa fa-plus" aria-hidden="true"></i><span data-i18n-zh="新建公告" data-i18n-en="New announcement">新建公告</span></button>
@@ -69,13 +75,13 @@
                     <div class="col-md-4">
                         <label class="form-label" for="announcement-mode" data-i18n-zh="展示方式" data-i18n-en="Delivery">展示方式</label>
                         <select id="announcement-mode" class="form-control">
-                            <option value="modal" data-i18n-zh="登录弹窗 + 仪表盘" data-i18n-en="Sign-in modal + dashboard">登录弹窗 + 仪表盘</option>
-                            <option value="banner" data-i18n-zh="仅仪表盘卡片" data-i18n-en="Dashboard card only">仅仪表盘卡片</option>
+                            <option value="modal" data-i18n-zh="登录弹窗 + 消息中心" data-i18n-en="Sign-in modal + message center">登录弹窗 + 消息中心</option>
+                            <option value="banner" data-i18n-zh="仅消息中心（不弹窗）" data-i18n-en="Message center only (no modal)">仅消息中心（不弹窗）</option>
                         </select>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label" data-i18n-zh="显示选项" data-i18n-en="Display options">显示选项</label>
-                        <div class="d-flex flex-column gap-2">
+                        <div class="d-flex flex-column gap-1 nps-ann-checks">
                             <label class="form-check"><input id="announcement-pinned" class="form-check-input" type="checkbox"><span class="form-check-label" data-i18n-zh="置顶" data-i18n-en="Pin to top">置顶</span></label>
                             <label class="form-check"><input id="announcement-published" class="form-check-input" type="checkbox"><span class="form-check-label" data-i18n-zh="立即发布" data-i18n-en="Publish immediately">立即发布</span></label>
                             <label class="form-check"><input id="announcement-include-admin" class="form-check-input" type="checkbox"><span class="form-check-label" data-i18n-zh="管理员也接收" data-i18n-en="Include administrators">管理员也接收</span></label>
@@ -154,8 +160,8 @@
     };
     var modeText = function (value) {
         return value === 'banner'
-            ? localText('仅仪表盘', 'Dashboard only')
-            : localText('登录弹窗', 'Sign-in modal');
+            ? localText('仅消息中心', 'Message center only')
+            : localText('登录弹窗 + 消息中心', 'Sign-in modal + message center');
     };
     var stateText = function (value) {
         var map = {

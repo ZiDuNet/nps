@@ -19,29 +19,6 @@
         </div>
     </div>
 
-    {{if .pendingAnnouncements}}
-    <div class="nps-ann-stack">
-        {{range .pendingAnnouncements}}
-        <div class="nps-ann-card" data-announcement-card="{{.Id}}">
-            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <span class="nps-ann-level nps-ann-level-{{.Level}}"
-                          data-i18n-zh="{{if eq .Level "warning"}}重要{{else if eq .Level "maintenance"}}维护{{else}}通知{{end}}"
-                          data-i18n-en="{{if eq .Level "warning"}}Important{{else if eq .Level "maintenance"}}Maintenance{{else}}Notice{{end}}">{{if eq .Level "warning"}}重要{{else if eq .Level "maintenance"}}维护{{else}}通知{{end}}</span>
-                    <strong data-i18n-zh="{{.TitleZH}}" data-i18n-en="{{.TitleEN}}">{{.TitleZH}}</strong>
-                </div>
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-xs btn-outline btn-primary" data-announcement-open="{{.Id}}"><i class="fa fa-eye" aria-hidden="true"></i><span data-i18n-zh="查看" data-i18n-en="View">查看</span></button>
-                    <button type="button" class="btn btn-xs btn-primary" onclick="npsAnnouncement.ack('{{.Id}}')"><i class="fa fa-check" aria-hidden="true"></i><span data-i18n-zh="我知道了" data-i18n-en="Got it">我知道了</span></button>
-                </div>
-            </div>
-            <div class="nps-ann-body nps-ann-zh mt-2">{{.BodyZH}}</div>
-            <div class="nps-ann-body nps-ann-en mt-2" hidden>{{.BodyEN}}</div>
-        </div>
-        {{end}}
-    </div>
-    {{end}}
-
     <div class="dashboard-stat-grid">
         <div class="dashboard-stat-column">
             <div class="stat-card card-blue">

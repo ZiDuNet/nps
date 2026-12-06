@@ -289,6 +289,87 @@ func (s *DbUtils) PendingAnnouncements(isAdmin bool, userID, clientID int, now t
 	return pending
 }
 
+// AnnouncementInboxItem pairs a notice with this principal's read state. The
+// message center lists both unread notices and already-acknowledged history.
+type AnnouncementInboxItem struct {
+	Announcement *Announcement
+	Acked        bool
+	AckedAt      int64
+}
+
+// InboxAnnouncements returns the notices this principal can open from the
+// message center: currently active notices plus everything they already
+// acknowledged. Unread notices that expired (or were unpublished) drop out so
+// the bell never points at a notice that can no longer be read; acknowledged
+// ones stay as history until the administrator withdraws or deletes them.
+func (s *DbUtils) InboxAnnouncements(isAdmin bool, userID, clientID int, now time.Time) []AnnouncementInboxItem {
+	principal := AnnouncementPrincipalKey(isAdmin, userID, clientID)
+	items := make([]AnnouncementInboxItem, 0)
+	if principal == "" {
+		return items
+	}
+	s.JsonDb.Announcements.Range(func(_, value interface{}) bool {
+		item, ok := value.(*Announcement)
+		if !ok || item == nil {
+			return true
+		}
+		clone := copyAnnouncement(item)
+		// Drafts and withdrawn notices never reach a reader, including history:
+		// unpublishing is the administrator's way of retracting a message.
+		if !clone.Published {
+			return true
+		}
+		if isAdmin && !clone.IncludeAdmin {
+			return true
+		}
+		if !isAdmin && !announcementTargetsUser(clone, userID) {
+			return true
+		}
+		ackedAt, acked := clone.Acked[principal]
+		if !acked && !announcementActive(clone, now) {
+			return true
+		}
+		items = append(items, AnnouncementInboxItem{Announcement: clone, Acked: acked, AckedAt: ackedAt})
+		return true
+	})
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].Announcement.Pinned != items[j].Announcement.Pinned {
+			return items[i].Announcement.Pinned
+		}
+		return items[i].Announcement.Id > items[j].Announcement.Id
+	})
+	return items
+}
+
+// AnnouncementVisibleTo mirrors the inbox filter for a single record so
+// /announcement/view cannot be used to read a targeted notice by guessing its
+// id. It returns the snapshot plus this principal's read state.
+func (s *DbUtils) AnnouncementVisibleTo(id int, isAdmin bool, userID, clientID int, now time.Time) (*Announcement, bool, int64) {
+	principal := AnnouncementPrincipalKey(isAdmin, userID, clientID)
+	if principal == "" || id <= 0 {
+		return nil, false, 0
+	}
+	item, err := s.GetAnnouncement(id)
+	if err != nil {
+		return nil, false, 0
+	}
+	clone := copyAnnouncement(item)
+	if !clone.Published {
+		return nil, false, 0
+	}
+	if isAdmin && !clone.IncludeAdmin {
+		return nil, false, 0
+	}
+	if !isAdmin && !announcementTargetsUser(clone, userID) {
+		return nil, false, 0
+	}
+	ackedAt, acked := clone.Acked[principal]
+	if !acked && !announcementActive(clone, now) {
+		return nil, false, 0
+	}
+	return clone, acked, ackedAt
+}
+
 func (s *DbUtils) countAnnouncementsLocked() int {
 	count := 0
 	s.JsonDb.Announcements.Range(func(_, _ interface{}) bool {
