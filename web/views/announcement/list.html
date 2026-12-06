@@ -1,0 +1,147 @@
+<section class="form-page form-page-global" aria-labelledby="announcement-list-title">
+    <header class="dashboard-page-header form-page-header">
+        <div class="form-page-heading">
+            <div class="dashboard-page-kicker" data-i18n-zh="运维通知" data-i18n-en="Operations notices">运维通知</div>
+            <h1 id="announcement-list-title" data-i18n-zh="公告" data-i18n-en="Announcements">公告</h1>
+            <p data-i18n-zh="发布面向用户的公告。弹窗模式在用户登录后展示，仪表盘模式只在首页显示；用户点击“已阅读”后不再打扰，直接关闭则会在下次登录时再次展示。"
+               data-i18n-en="Publish notices for dashboard users. Modal notices appear after sign-in, banner notices stay on the dashboard. “Mark as read” stops the notice for that account; closing it shows it again next sign-in.">发布面向用户的公告。弹窗模式在用户登录后展示，仪表盘模式只在首页显示；用户点击“已阅读”后不再打扰，直接关闭则会在下次登录时再次展示。</p>
+        </div>
+        <div class="dashboard-page-actions form-page-actions">
+            <a class="btn btn-primary" href="{{.web_base_url}}/announcement/edit"><i class="fa fa-plus" aria-hidden="true"></i><span data-i18n-zh="新建公告" data-i18n-en="New announcement">新建公告</span></a>
+        </div>
+    </header>
+    <section class="panel ibox nps-panel"><div class="ibox-content">
+        <div id="announcement-toolbar" class="management-table-toolbar">
+            <label class="nps-table-filter" for="announcement-state-filter">
+                <span class="nps-table-filter__label" data-i18n-zh="状态" data-i18n-en="Status">状态</span>
+                <select id="announcement-state-filter" class="form-control nps-table-filter__control" data-nps-table-filter="state">
+                    <option value="" data-i18n-zh="全部状态" data-i18n-en="All statuses">全部状态</option>
+                    <option value="active" data-i18n-zh="已发布" data-i18n-en="Published">已发布</option>
+                    <option value="scheduled" data-i18n-zh="待生效" data-i18n-en="Scheduled">待生效</option>
+                    <option value="expired" data-i18n-zh="已结束" data-i18n-en="Expired">已结束</option>
+                    <option value="draft" data-i18n-zh="草稿" data-i18n-en="Draft">草稿</option>
+                </select>
+            </label>
+        </div>
+        <table id="announcement-table"></table>
+    </div></section>
+</section>
+<script>
+(function () {
+    var base = '{{.web_base_url}}';
+    var localText = function (zh, en) {
+        return typeof npsIsEnglish === 'function' && npsIsEnglish() ? en : zh;
+    };
+    var text = function (value) {
+        return typeof npsEscapeHtml === 'function'
+            ? npsEscapeHtml(value == null ? '' : String(value))
+            : $('<div>').text(value == null ? '' : String(value)).html();
+    };
+    var titleText = function (value, row) {
+        var title = typeof npsIsEnglish === 'function' && npsIsEnglish()
+            ? (row.title_en || row.title_zh)
+            : (row.title_zh || row.title_en);
+        var pinned = row.pinned ? '<i class="fa fa-thumb-tack text-warning" aria-hidden="true"></i> ' : '';
+        return pinned + text(title);
+    };
+    var levelText = function (value) {
+        var map = {
+            info: ['通知', 'Notice', 'info'],
+            warning: ['重要', 'Important', 'warning'],
+            maintenance: ['维护', 'Maintenance', 'maintenance']
+        };
+        var item = map[value] || map.info;
+        return '<span class="nps-ann-level nps-ann-level-' + item[2] + '">' + localText(item[0], item[1]) + '</span>';
+    };
+    var modeText = function (value) {
+        return value === 'banner'
+            ? localText('仅仪表盘', 'Dashboard only')
+            : localText('登录弹窗', 'Sign-in modal');
+    };
+    var stateText = function (value) {
+        var map = {
+            active: ['已发布', 'Published', 'label-success'],
+            scheduled: ['待生效', 'Scheduled', 'label-info'],
+            expired: ['已结束', 'Expired', 'label-default'],
+            draft: ['草稿', 'Draft', 'label-warning']
+        };
+        var item = map[value] || map.draft;
+        return '<span class="label ' + item[2] + '">' + localText(item[0], item[1]) + '</span>';
+    };
+    var windowText = function (value, row) {
+        var start = row.start_at || localText('立即', 'Immediately');
+        var end = row.end_at || localText('长期', 'No expiry');
+        return text(start) + '<br><span class="text-muted">' + text(end) + '</span>';
+    };
+    var actions = function (value, row) {
+        var html = '<a class="btn btn-xs btn-outline btn-primary" href="' + base + '/announcement/edit?id=' + encodeURIComponent(row.id) + '">' + localText('编辑', 'Edit') + '</a> ';
+        if (row.published) {
+            html += '<button type="button" class="btn btn-xs btn-outline btn-warning js-ann-publish" data-id="' + text(row.id) + '" data-published="0">' + localText('下线', 'Unpublish') + '</button> ';
+        } else {
+            html += '<button type="button" class="btn btn-xs btn-outline btn-success js-ann-publish" data-id="' + text(row.id) + '" data-published="1">' + localText('发布', 'Publish') + '</button> ';
+        }
+        html += '<button type="button" class="btn btn-xs btn-outline btn-danger js-ann-delete" data-id="' + text(row.id) + '">' + localText('删除', 'Delete') + '</button>';
+        return html;
+    };
+    var refresh = function () { $('#announcement-table').npsTable('refresh'); };
+
+    $('#announcement-table').npsTable({
+        toolbar: '#announcement-toolbar',
+        method: 'post',
+        url: base + '/announcement/rows',
+        contentType: 'application/x-www-form-urlencoded',
+        search: true,
+        showHeader: true,
+        showColumns: true,
+        showRefresh: true,
+        pagination: true,
+        sidePagination: 'server',
+        pageNumber: 1,
+        pageList: [20, 50, 100],
+        storageKey: 'announcements',
+        smartDisplay: true,
+        formatLoadingMessage: function () { return npsTableState('announcements', true); },
+        formatNoMatches: function () { return npsTableState('announcements', false); },
+        onPostBody: function () { $('body').setLang('#announcement-table'); npsApplyTableState(this, 'announcements'); },
+        onLoadError: function () { npsNotify('error', localText('读取公告失败', 'Failed to load announcements')); },
+        columns: [
+            {field: 'title_zh', title: '<span data-i18n-zh="标题" data-i18n-en="Title">标题</span>', halign: 'left', formatter: titleText},
+            {field: 'level', title: '<span data-i18n-zh="级别" data-i18n-en="Level">级别</span>', align: 'center', halign: 'center', formatter: levelText},
+            {field: 'mode', title: '<span data-i18n-zh="展示方式" data-i18n-en="Delivery">展示方式</span>', align: 'center', halign: 'center', formatter: modeText},
+            {field: 'state', title: '<span data-i18n-zh="状态" data-i18n-en="Status">状态</span>', align: 'center', halign: 'center', formatter: stateText},
+            {field: 'start_at', title: '<span data-i18n-zh="生效区间" data-i18n-en="Window">生效区间</span>', halign: 'center', formatter: windowText},
+            {field: 'ack_count', title: '<span data-i18n-zh="已读" data-i18n-en="Read">已读</span>', align: 'center', halign: 'center', escape: true},
+            {field: 'id', stateKey: 'actions', title: '<span data-i18n-zh="操作" data-i18n-en="Actions">操作</span>', align: 'center', halign: 'center', formatter: actions}
+        ]
+    });
+
+    $('#announcement-table').on('click', '.js-ann-publish', function () {
+        var id = $(this).attr('data-id');
+        var published = $(this).attr('data-published');
+        var ask = published === '1'
+            ? localText('确认发布这条公告？', 'Publish this announcement?')
+            : localText('确认下线这条公告？用户将立即看不到它。', 'Unpublish this announcement? Users will stop seeing it immediately.');
+        npsConfirmDialog(ask, {confirmLabel: published === '1' ? localText('发布', 'Publish') : localText('下线', 'Unpublish')}).then(function (confirmed) {
+            if (!confirmed) return;
+            $.post(base + '/announcement/publish', {id: id, published: published}, function (response) {
+                npsNotify(response && response.status ? 'success' : 'error', (response && response.msg) || localText('操作失败', 'Operation failed'));
+                refresh();
+            }).fail(function (xhr) {
+                npsNotify('error', (xhr.responseJSON && xhr.responseJSON.msg) || localText('操作失败', 'Operation failed'));
+            });
+        });
+    });
+    $('#announcement-table').on('click', '.js-ann-delete', function () {
+        var id = $(this).attr('data-id');
+        npsConfirmDialog(localText('删除后无法恢复，已读记录也会一并删除。确认删除？', 'Deletion is permanent and removes read receipts too. Delete?'), {danger: true, confirmLabel: localText('删除', 'Delete')}).then(function (confirmed) {
+            if (!confirmed) return;
+            $.post(base + '/announcement/delete', {id: id}, function (response) {
+                npsNotify(response && response.status ? 'success' : 'error', (response && response.msg) || localText('删除失败', 'Delete failed'));
+                refresh();
+            }).fail(function (xhr) {
+                npsNotify('error', (xhr.responseJSON && xhr.responseJSON.msg) || localText('删除失败', 'Delete failed'));
+            });
+        });
+    });
+}());
+</script>

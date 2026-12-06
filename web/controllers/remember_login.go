@@ -480,6 +480,7 @@ func restoreRememberLogin(controller *beego.Controller, ctx *beecontext.Context,
 	}
 	values := map[interface{}]interface{}{"auth": true, "username": claims.Username}
 	values[sessionSecurityEpochKey] = int(claims.Epoch)
+	values["announcementEpoch"] = newAnnouncementEpoch()
 	values["rememberDeviceId"] = claims.DeviceID
 	if rememberLoginPrincipal(claims) == "admin" {
 		values["isAdmin"] = true

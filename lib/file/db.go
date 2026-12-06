@@ -71,6 +71,7 @@ func GetDb() *DbUtils {
 		jsonDb.LoadGlobalFromJsonFile()
 		jsonDb.LoadHostFromJsonFile()
 		jsonDb.LoadDeployCodesFromJsonFile()
+		jsonDb.LoadAnnouncementsFromJsonFile()
 		if jsonDb.ReconcilePlatformHostCertificates() {
 			jsonDb.StoreHostToJsonFile()
 		}

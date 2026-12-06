@@ -83,7 +83,7 @@ Unix 上数据库、WAL、SHM 和锁文件权限为 `0600`。迁移备份包含�
 
 导出内容包括：
 
-- `conf/clients.json`、`users.json`、`tasks.json`、`hosts.json`、`global.json`；
+- `conf/clients.json`、`users.json`、`tasks.json`、`hosts.json`、`global.json`、`announcements.json`；
 - 合并了 SQLite 业务配置的 `conf/nps.conf`；
 - 输出根目录的 `migration-report.json`。
 

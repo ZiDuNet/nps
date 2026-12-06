@@ -24,6 +24,7 @@ const sidebar: SidebarConfig = [
       { text: '使用说明页面配置', link: '/usage-guide.html' },
       { text: '配置文件参考', link: '/server/server_config.html' },
       { text: 'SQLite 数据存储与升级', link: '/server/sqlite-storage.html' },
+      { text: '公告', link: '/server/announcement.html' },
       { text: '服务端增强功能', link: '/server/nps_extend.html' },
       { text: '服务端介绍', link: '/introduction.html' },
       { text: '部署安全与参数速查', link: '/server_config.html' },

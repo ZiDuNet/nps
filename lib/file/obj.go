@@ -1006,6 +1006,32 @@ type PlatformDomain struct {
 	KeyFilePath  string
 }
 
+// Announcement is an administrator-published message. The console shows it
+// either as a login modal or as a dashboard card until the signed-in principal
+// acknowledges it. Read receipts live in the same record: the announcement
+// count is small, so one row per notice keeps acknowledgements atomic without
+// a second entity kind.
+type Announcement struct {
+	Id            int
+	TitleZH       string
+	TitleEN       string
+	BodyZH        string
+	BodyEN        string
+	Level         string // info | warning | maintenance
+	Mode          string // modal | banner
+	Pinned        bool
+	Published     bool
+	StartAt       string // local "2006-01-02 15:04:05"; empty = immediately
+	EndAt         string // empty = no expiry
+	TargetUserIds []int  // empty = every dashboard user
+	IncludeAdmin  bool
+	Acked         map[string]int64 // principal -> unix seconds
+	CreatedAt     string
+	UpdatedAt     string
+	CreatedBy     string
+	sync.RWMutex
+}
+
 type Glob struct {
 	SourceLists    `json:"-"`
 	BlackIpList    []string

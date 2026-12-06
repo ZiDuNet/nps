@@ -53,6 +53,7 @@
     <script src="{{.web_base_url}}/static/js/echarts.min.js?v={{.version}}"></script>
     <script src="{{.web_base_url}}/static/js/inspinia.js?v={{.version}}"></script>
     <script src="{{.web_base_url}}/static/js/language.js?v={{.version}}&ui=20261110-client-select1" type="text/javascript"></script>
+    <script src="{{.web_base_url}}/static/js/nps-announcement.js?v={{.version}}&ui=20261206-ann1" type="text/javascript"></script>
     <script src="{{.web_base_url}}/static/js/nps-certificate.js?v={{.version}}&ui=20261029-3"></script>
 
 </head>
@@ -122,6 +123,10 @@
                 <li class="{{if eq "banlist" .menu}}active{{end}}">
                 <a href="{{.web_base_url}}/global/banlist"><i class="fa fa-shield-alt" aria-hidden="true"></i>
                     <span class="nav-label" data-i18n-zh="登录封禁" data-i18n-en="Login bans">登录封禁</span></a>
+                </li>
+                <li class="{{if eq "announcement" .menu}}active{{end}}">
+                <a href="{{.web_base_url}}/announcement/list"><i class="fa fa-bullhorn" aria-hidden="true"></i>
+                    <span class="nav-label" data-i18n-zh="公告" data-i18n-en="Announcements">公告</span></a>
                 </li>
                 {{end}}
                 <li class="{{if eq "audit" .menu}}active{{end}}">
@@ -331,8 +336,60 @@
     </div>
 </div>
 
+<style>
+    .nps-ann-level { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .nps-ann-level-info { color: var(--nps-info, #2f7dd1); background: color-mix(in srgb, var(--nps-info, #2f7dd1) 12%, transparent); }
+    .nps-ann-level-warning { color: var(--nps-warning, #b8860b); background: color-mix(in srgb, var(--nps-warning, #b8860b) 14%, transparent); }
+    .nps-ann-level-maintenance { color: var(--nps-danger, #c0392b); background: color-mix(in srgb, var(--nps-danger, #c0392b) 12%, transparent); }
+    .nps-ann-body { color: var(--nps-ink, #1f2d3d); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+    .nps-ann-preview-title { margin: 0 0 10px; font-size: 17px; font-weight: 600; color: var(--nps-ink, #1f2d3d); }
+    .nps-ann-body > :first-child { margin-top: 0; }
+    .nps-ann-body > :last-child { margin-bottom: 0; }
+    .nps-ann-body h1, .nps-ann-body h2, .nps-ann-body h3 { margin: 12px 0 6px; font-size: 15px; }
+    .nps-ann-body p { margin: 0 0 8px; }
+    .nps-ann-body ul, .nps-ann-body ol { margin: 0 0 8px; padding-left: 22px; }
+    .nps-ann-body code { padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--nps-ink, #1f2d3d) 8%, transparent); }
+    .nps-ann-body pre { padding: 10px 12px; border-radius: 8px; overflow: auto; background: color-mix(in srgb, var(--nps-ink, #1f2d3d) 6%, transparent); }
+    .nps-ann-body blockquote { margin: 0 0 8px; padding: 4px 12px; border-left: 3px solid var(--nps-line, #d7dee8); color: var(--nps-muted, #66788a); }
+    .nps-ann-body table { width: 100%; border-collapse: collapse; margin: 0 0 8px; }
+    .nps-ann-body th, .nps-ann-body td { padding: 5px 8px; border: 1px solid var(--nps-line, #d7dee8); text-align: left; }
+    .nps-ann-card { border: 1px solid var(--nps-line, #d7dee8); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; background: var(--nps-surface, #fff); }
+    .nps-ann-card .nps-ann-body { max-height: 4.5em; overflow: hidden; }
+</style>
+
+<div id="nps-announcement-source" hidden>
+    {{range .pendingAnnouncements}}
+    <div data-announcement-id="{{.Id}}" data-mode="{{.Mode}}" data-level="{{.Level}}" data-title-zh="{{.TitleZH}}" data-title-en="{{.TitleEN}}">
+        <div data-body-zh>{{.BodyZH}}</div>
+        <div data-body-en>{{.BodyEN}}</div>
+    </div>
+    {{end}}
+</div>
+
+<div id="nps-announcement-modal" class="modal fade" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="nps-announcement-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+        <div class="modal-content nps-password-modal">
+            <div class="modal-header">
+                <div>
+                    <span class="nps-ann-level nps-ann-level-info" data-ann-level>通知</span>
+                    <h2 id="nps-announcement-title" class="modal-title" data-ann-title></h2>
+                </div>
+                <button type="button" class="nps-modal-close" data-ann-close aria-label="关闭" data-aria-label-zh="关闭" data-aria-label-en="Close"><i class="fa fa-times" aria-hidden="true"></i><span class="sr-only" data-i18n-zh="关闭" data-i18n-en="Close">关闭</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="nps-ann-body nps-ann-zh" data-ann-body-zh></div>
+                <div class="nps-ann-body nps-ann-en" data-ann-body-en hidden></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" data-ann-close data-i18n-zh="关闭" data-i18n-en="Close">关闭</button>
+                <button type="button" class="btn btn-primary" data-ann-ack><i class="fa fa-check" aria-hidden="true"></i><span data-i18n-zh="已阅读" data-i18n-en="Mark as read">已阅读</span></button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
-    window.nps = { "web_base_url": "{{.web_base_url}}", "version": "{{.version}}", "repository": "{{.github_repository}}" };
+    window.nps = { "web_base_url": "{{.web_base_url}}", "version": "{{.version}}", "repository": "{{.github_repository}}", "announcementEpoch": "{{.announcementEpoch}}" };
 
     // Progressive disclosure keeps long operational forms scannable without
     // disabling or removing values from the form. The first two groups remain

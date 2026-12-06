@@ -68,6 +68,7 @@ func Init() {
 			beego.NSRouter("/global/updategeo", &controllers.GlobalController{}, "POST:UpdateGeoData"),
 			beego.NSAutoRouter(&controllers.GlobalController{}),
 			beego.NSAutoRouter(&controllers.AuditController{}),
+			beego.NSAutoRouter(&controllers.AnnouncementController{}),
 			beego.NSNamespace("/api/v1", apiV1Routers()...),
 		)
 		beego.AddNamespace(ns)
@@ -126,6 +127,7 @@ func Init() {
 		beego.Router("/global/updategeo", &controllers.GlobalController{}, "POST:UpdateGeoData")
 		beego.AutoRouter(&controllers.GlobalController{})
 		beego.AutoRouter(&controllers.AuditController{})
+		beego.AutoRouter(&controllers.AnnouncementController{})
 		beego.AddNamespace(beego.NewNamespace("/api/v1", apiV1Routers()...))
 	}
 	// MCP (Model Context Protocol) streamable HTTP endpoint. It is mounted at

@@ -398,11 +398,12 @@ type migrationReport struct {
 }
 
 type migrationReportCounts struct {
-	Clients  int `json:"clients"`
-	Users    int `json:"users"`
-	Tunnels  int `json:"tunnels"`
-	Hosts    int `json:"hosts"`
-	Settings int `json:"settings,omitempty"`
+	Clients       int `json:"clients"`
+	Users         int `json:"users"`
+	Tunnels       int `json:"tunnels"`
+	Hosts         int `json:"hosts"`
+	Announcements int `json:"announcements,omitempty"`
+	Settings      int `json:"settings,omitempty"`
 }
 
 // writeMigrationReport records what the import actually loaded. It is written
@@ -562,7 +563,8 @@ func importSQLiteFromMemory(db *DbUtils, sqlite *store.Store, extraMeta map[stri
 	for kind, table := range map[string]*sync.Map{
 		store.KindClient: &db.JsonDb.Clients, store.KindUser: &db.JsonDb.Users,
 		store.KindTunnel: &db.JsonDb.Tasks, store.KindHost: &db.JsonDb.Hosts,
-		store.KindDeployCode: &db.JsonDb.DeployCodes,
+		store.KindDeployCode:   &db.JsonDb.DeployCodes,
+		store.KindAnnouncement: &db.JsonDb.Announcements,
 	} {
 		if err := addSyncMap(kind, table); err != nil {
 			return err
@@ -858,6 +860,9 @@ func loadStorageFromSQLite(db *DbUtils, sqlite *store.Store) error {
 	if err := loadDeployCodesFromEntities(jsonDb, entities[store.KindDeployCode]); err != nil {
 		return err
 	}
+	if err := loadAnnouncementsFromEntities(jsonDb, entities[store.KindAnnouncement]); err != nil {
+		return err
+	}
 	meta, err := sqlite.LoadMeta()
 	if err != nil {
 		return fmt.Errorf("读取 SQLite 元数据: %w", err)
@@ -879,6 +884,7 @@ func restorePersistentIDHighWater(jsonDb *JsonDb, meta map[string]string) error 
 		{metaTaskIDHighWater, &jsonDb.TaskIncreaseId, "隧道"},
 		{metaHostIDHighWater, &jsonDb.HostIncreaseId, "域名规则"},
 		{metaDeployCodeHighWater, &jsonDb.DeployCodeIncreaseId, "部署码"},
+		{metaAnnouncementHighWater, &jsonDb.AnnouncementIncreaseId, "公告"},
 	}
 	for _, item := range counters {
 		raw, exists := meta[item.key]
@@ -1309,11 +1315,12 @@ func exportSQLiteToJSONStaging(runPath, outputDir string) error {
 		Version:    version.VERSION,
 		MigratedAt: time.Now().Format(time.RFC3339),
 		Counts: migrationReportCounts{
-			Clients:  len(entities[store.KindClient]),
-			Users:    len(entities[store.KindUser]),
-			Tunnels:  len(entities[store.KindTunnel]),
-			Hosts:    len(entities[store.KindHost]),
-			Settings: len(settingsValues),
+			Clients:       len(entities[store.KindClient]),
+			Users:         len(entities[store.KindUser]),
+			Tunnels:       len(entities[store.KindTunnel]),
+			Hosts:         len(entities[store.KindHost]),
+			Announcements: len(entities[store.KindAnnouncement]),
+			Settings:      len(settingsValues),
 		},
 	}
 	// Create the destination before validation so a rejected export still
@@ -1332,10 +1339,11 @@ func exportSQLiteToJSONStaging(runPath, outputDir string) error {
 		return finishJSONExportReport(outputDir, report, err)
 	}
 	for kind, name := range map[string]string{
-		store.KindClient: "clients.json",
-		store.KindUser:   "users.json",
-		store.KindTunnel: "tasks.json",
-		store.KindHost:   "hosts.json",
+		store.KindClient:       "clients.json",
+		store.KindUser:         "users.json",
+		store.KindTunnel:       "tasks.json",
+		store.KindHost:         "hosts.json",
+		store.KindAnnouncement: "announcements.json",
 	} {
 		records := make([]string, 0, len(entities[kind]))
 		for _, id := range sortedRawIDs(entities[kind]) {

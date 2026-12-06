@@ -364,6 +364,9 @@ func (s *GlobalController) SaveBridgeCertificate() {
 		s.AjaxErr("保存 Bridge 证书配置失败: " + err.Error())
 		return
 	}
+	if changed == nil {
+		changed = []string{}
+	}
 	hotReloadErr := error(nil)
 	if mode == "clear" {
 		crypt.InitTls()

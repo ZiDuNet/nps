@@ -823,6 +823,18 @@ func effectiveServerConfigSnapshot(content string) map[string]string {
 	return values
 }
 
+// serverConfigEffectiveValue resolves one business setting the same way the
+// running process sees it: the SQLite value when present, otherwise the
+// startup value Beego already holds. Save handlers use it to tell a real edit
+// from an untouched form.
+func serverConfigEffectiveValue(key string) string {
+	key = strings.ToLower(strings.TrimSpace(key))
+	if value, ok := settings.Get(key); ok {
+		return value
+	}
+	return beego.AppConfig.String(key)
+}
+
 func serverConfigKeyFromLine(raw string) (string, bool) {
 	line := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
 	if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {

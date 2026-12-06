@@ -237,6 +237,18 @@ func (s *BaseController) Prepare() {
 	if httpsPort != "" && httpsPort != "443" {
 		s.Data["https_proxy_port"] = ":" + httpsPort
 	}
+	// Notices are embedded in every authenticated page so the login modal can
+	// appear immediately without an extra round trip. API adapters skip this
+	// because their responses are JSON envelopes, not the console layout.
+	if !s.apiRequestOnly {
+		views, principal := s.pendingAnnouncementViews()
+		s.Data["pendingAnnouncements"] = views
+		s.Data["announcementPrincipal"] = principal
+		s.Data["announcementEpoch"] = ""
+		if principal != "" {
+			s.Data["announcementEpoch"] = s.announcementEpoch()
+		}
+	}
 }
 
 func legacyMD5APIRequestAllowed(request *http.Request) bool {

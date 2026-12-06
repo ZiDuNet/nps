@@ -44,6 +44,9 @@ const (
 	// unattended machine register itself and download NPC without an existing
 	// VKey. Codes are user-owned so deleting a user retires its codes too.
 	KindDeployCode = "deploy_code"
+	// KindAnnouncement stores administrator-published messages together with
+	// their per-principal read receipts.
+	KindAnnouncement = "announcement"
 )
 
 var ErrEmptyDatabase = errors.New("数据库为空")

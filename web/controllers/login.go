@@ -1021,6 +1021,9 @@ func (self *LoginController) doLoginWithReason(username, password, totpCode stri
 	}
 	if auth {
 		self.SetSession("auth", true)
+		// A new login starts a new notice window: a notice closed without being
+		// marked as read must appear again next time.
+		self.SetSession("announcementEpoch", newAnnouncementEpoch())
 		if principalKey := currentSessionPrincipalKey(&self.Controller); principalKey != "" {
 			self.SetSession(sessionSecurityEpochKey, int(rememberLoginDevices.Epoch(principalKey)))
 		}

@@ -729,6 +729,15 @@ func (s *GlobalController) SaveCertificatePlatformDomains() {
 	if global == nil {
 		global = &file.Glob{}
 	}
+	if platformDomainsEqual(global.PlatformDomains, domains) {
+		s.Data["json"] = s.withRequestMeta(map[string]interface{}{
+			"status": 1,
+			"msg":    "平台泛域名与证书未发生变化",
+			"data":   platformDomainStatuses(),
+		})
+		s.ServeJSON()
+		return
+	}
 	global.PlatformDomains = domains
 	if err := file.GetDb().SaveGlobal(global); err != nil {
 		s.AjaxErr(err.Error())
@@ -741,6 +750,21 @@ func (s *GlobalController) SaveCertificatePlatformDomains() {
 		"data":   platformDomainStatuses(),
 	})
 	s.ServeJSON()
+}
+
+// platformDomainsEqual compares the configured domains with the submitted set
+// so saving an unchanged page does not rewrite the global record or add an
+// audit entry.
+func platformDomainsEqual(a, b []file.PlatformDomain) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func parseIPRules(raw string) []string {

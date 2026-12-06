@@ -21,13 +21,14 @@ import (
 
 func NewJsonDb(runPath string) *JsonDb {
 	db := &JsonDb{
-		RunPath:            runPath,
-		TaskFilePath:       filepath.Join(runPath, "conf", "tasks.json"),
-		HostFilePath:       filepath.Join(runPath, "conf", "hosts.json"),
-		ClientFilePath:     filepath.Join(runPath, "conf", "clients.json"),
-		UserFilePath:       filepath.Join(runPath, "conf", "users.json"),
-		GlobalFilePath:     filepath.Join(runPath, "conf", "global.json"),
-		DeployCodeFilePath: filepath.Join(runPath, "conf", "deploy_codes.json"),
+		RunPath:              runPath,
+		TaskFilePath:         filepath.Join(runPath, "conf", "tasks.json"),
+		HostFilePath:         filepath.Join(runPath, "conf", "hosts.json"),
+		ClientFilePath:       filepath.Join(runPath, "conf", "clients.json"),
+		UserFilePath:         filepath.Join(runPath, "conf", "users.json"),
+		GlobalFilePath:       filepath.Join(runPath, "conf", "global.json"),
+		DeployCodeFilePath:   filepath.Join(runPath, "conf", "deploy_codes.json"),
+		AnnouncementFilePath: filepath.Join(runPath, "conf", "announcements.json"),
 	}
 	_ = os.MkdirAll(filepath.Dir(db.TaskFilePath), 0750)
 	return db
@@ -40,6 +41,7 @@ type JsonDb struct {
 	Clients          sync.Map
 	Users            sync.Map
 	DeployCodes      sync.Map
+	Announcements    sync.Map
 	Global           *Glob
 	globalMu         sync.RWMutex
 	RunPath          string
@@ -50,18 +52,23 @@ type JsonDb struct {
 	// DeployCodeIncreaseId is separate from the resource counters because
 	// bootstrap codes are credentials, not tunnel or client records.
 	DeployCodeIncreaseId int32
+	// AnnouncementIncreaseId counts administrator notices independently from
+	// resources so deleting one never reuses an id that still appears in audit
+	// history.
+	AnnouncementIncreaseId int32
 	// Temporary IDs live in a separate negative namespace. Runtime records
 	// received from NPC are marked NoStore and must never advance the
 	// persistent counters above; they still need stable keys while connected.
-	temporaryClientID  int32
-	temporaryTaskID    int32
-	temporaryHostID    int32
-	TaskFilePath       string //task file path
-	HostFilePath       string //host file path
-	ClientFilePath     string //client file path
-	UserFilePath       string //user file path
-	GlobalFilePath     string //global file path
-	DeployCodeFilePath string //legacy JSON fallback for deploy codes
+	temporaryClientID    int32
+	temporaryTaskID      int32
+	temporaryHostID      int32
+	TaskFilePath         string //task file path
+	HostFilePath         string //host file path
+	ClientFilePath       string //client file path
+	UserFilePath         string //user file path
+	GlobalFilePath       string //global file path
+	DeployCodeFilePath   string //legacy JSON fallback for deploy codes
+	AnnouncementFilePath string //legacy JSON fallback for announcements
 	// sqlite is optional. When set, the in-memory maps remain authoritative
 	// for reads while every mutation is persisted through the SQLite store.
 	sqlite            *store.Store
@@ -70,11 +77,12 @@ type JsonDb struct {
 }
 
 const (
-	metaClientIDHighWater   = "id_high_water.client"
-	metaUserIDHighWater     = "id_high_water.user"
-	metaTaskIDHighWater     = "id_high_water.tunnel"
-	metaHostIDHighWater     = "id_high_water.host"
-	metaDeployCodeHighWater = "id_high_water.deploy_code"
+	metaClientIDHighWater     = "id_high_water.client"
+	metaUserIDHighWater       = "id_high_water.user"
+	metaTaskIDHighWater       = "id_high_water.tunnel"
+	metaHostIDHighWater       = "id_high_water.host"
+	metaDeployCodeHighWater   = "id_high_water.deploy_code"
+	metaAnnouncementHighWater = "id_high_water.announcement"
 )
 
 func (s *JsonDb) LoadTaskFromJsonFile() {
@@ -172,6 +180,21 @@ func (s *JsonDb) LoadDeployCodesFromJsonFile() {
 		s.DeployCodes.Store(post.Id, post)
 		if post.Id > int(s.DeployCodeIncreaseId) {
 			s.DeployCodeIncreaseId = int32(post.Id)
+		}
+	})
+}
+
+// LoadAnnouncementsFromJsonFile only serves the legacy JSON backend. Normal
+// deployments load the same records from the SQLite entities table.
+func (s *JsonDb) LoadAnnouncementsFromJsonFile() {
+	loadSyncMapFromFile(s.AnnouncementFilePath, func(v string) {
+		post := new(Announcement)
+		if json.Unmarshal([]byte(v), &post) != nil || post == nil {
+			return
+		}
+		s.Announcements.Store(post.Id, post)
+		if post.Id > int(s.AnnouncementIncreaseId) {
+			s.AnnouncementIncreaseId = int32(post.Id)
 		}
 	})
 }
@@ -339,6 +362,14 @@ func (s *JsonDb) StoreDeployCodesToJsonFileErr() error {
 	return s.persistKinds(store.KindDeployCode)
 }
 
+func (s *JsonDb) StoreAnnouncementsToJsonFile() {
+	_ = s.StoreAnnouncementsToJsonFileErr()
+}
+
+func (s *JsonDb) StoreAnnouncementsToJsonFileErr() error {
+	return s.persistKinds(store.KindAnnouncement)
+}
+
 // SetSQLite switches persistence to the supplied store. The in-memory maps
 // stay authoritative for the runtime, matching the historical JSON design and
 // keeping proxy hot paths free of database access.
@@ -374,6 +405,7 @@ func (s *JsonDb) Flush() error {
 		store.KindClient,
 		store.KindUser,
 		store.KindDeployCode,
+		store.KindAnnouncement,
 		store.KindGlobal,
 	)
 }
@@ -441,6 +473,8 @@ func (s *JsonDb) persistKinds(kinds ...string) error {
 				snapshots[kind] = entityRows(&s.Users)
 			case store.KindDeployCode:
 				snapshots[kind] = entityRows(&s.DeployCodes)
+			case store.KindAnnouncement:
+				snapshots[kind] = entityRows(&s.Announcements)
 			case store.KindGlobal:
 				rows, err := globalRows(s.getGlobal())
 				if err != nil {
@@ -474,6 +508,8 @@ func (s *JsonDb) persistKinds(kinds ...string) error {
 			userLock.Unlock()
 		case store.KindDeployCode:
 			err = storeSyncMapToFile(&s.DeployCodes, s.DeployCodeFilePath)
+		case store.KindAnnouncement:
+			err = storeSyncMapToFile(&s.Announcements, s.AnnouncementFilePath)
 		case store.KindGlobal:
 			globalLock.Lock()
 			err = storeGlobalToFile(s.getGlobal(), s.GlobalFilePath)
@@ -490,11 +526,12 @@ func (s *JsonDb) persistKinds(kinds ...string) error {
 
 func (s *JsonDb) idHighWaterMeta() map[string]string {
 	return map[string]string{
-		metaClientIDHighWater:   fmt.Sprint(atomic.LoadInt32(&s.ClientIncreaseId)),
-		metaUserIDHighWater:     fmt.Sprint(atomic.LoadInt32(&s.UserIncreaseId)),
-		metaTaskIDHighWater:     fmt.Sprint(atomic.LoadInt32(&s.TaskIncreaseId)),
-		metaHostIDHighWater:     fmt.Sprint(atomic.LoadInt32(&s.HostIncreaseId)),
-		metaDeployCodeHighWater: fmt.Sprint(atomic.LoadInt32(&s.DeployCodeIncreaseId)),
+		metaClientIDHighWater:     fmt.Sprint(atomic.LoadInt32(&s.ClientIncreaseId)),
+		metaUserIDHighWater:       fmt.Sprint(atomic.LoadInt32(&s.UserIncreaseId)),
+		metaTaskIDHighWater:       fmt.Sprint(atomic.LoadInt32(&s.TaskIncreaseId)),
+		metaHostIDHighWater:       fmt.Sprint(atomic.LoadInt32(&s.HostIncreaseId)),
+		metaDeployCodeHighWater:   fmt.Sprint(atomic.LoadInt32(&s.DeployCodeIncreaseId)),
+		metaAnnouncementHighWater: fmt.Sprint(atomic.LoadInt32(&s.AnnouncementIncreaseId)),
 	}
 }
 
@@ -588,6 +625,14 @@ func marshalStoredEntityWithError(value interface{}) ([]byte, bool, error) {
 		defer obj.RUnlock()
 		data, err := json.Marshal(obj)
 		return data, true, err
+	case *Announcement:
+		if obj == nil {
+			return nil, false, nil
+		}
+		obj.RLock()
+		defer obj.RUnlock()
+		data, err := json.Marshal(obj)
+		return data, true, err
 	default:
 		return nil, false, nil
 	}
@@ -658,6 +703,10 @@ func (s *JsonDb) GetHostId() int32 {
 
 func (s *JsonDb) GetDeployCodeId() int32 {
 	return atomic.AddInt32(&s.DeployCodeIncreaseId, 1)
+}
+
+func (s *JsonDb) GetAnnouncementId() int32 {
+	return atomic.AddInt32(&s.AnnouncementIncreaseId, 1)
 }
 
 // markDeletedClient keeps a short-lived identity tombstone so a request that

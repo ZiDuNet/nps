@@ -222,7 +222,7 @@ func (s *SecurityController) TOTPConfirm() {
 		s.AjaxErr("TOTP 已保存，但旧登录会话清理失败，请立即在“登录设备与免登凭证”中退出所有设备")
 		return
 	}
-	s.auditMutation("security.totp.bind", "nps.conf", 0, 0, "", nil, nil)
+	s.auditMutation("security.totp.bind", "sqlite.settings", 0, 0, "", nil, nil)
 	s.Data["json"] = s.withRequestMeta(map[string]interface{}{
 		"status": 1, "msg": "TOTP 已绑定并立即生效", "bound": true,
 	})
@@ -254,7 +254,7 @@ func (s *SecurityController) TOTPDisable() {
 		s.AjaxErr("TOTP 已关闭，但旧登录会话清理失败，请立即在“登录设备与免登凭证”中退出所有设备")
 		return
 	}
-	s.auditMutation("security.totp.disable", "nps.conf", 0, 0, "", nil, nil)
+	s.auditMutation("security.totp.disable", "sqlite.settings", 0, 0, "", nil, nil)
 	s.Data["json"] = s.withRequestMeta(map[string]interface{}{
 		"status": 1, "msg": "TOTP 已关闭并立即生效", "bound": false,
 	})
@@ -272,17 +272,32 @@ func (s *SecurityController) SavePoW() {
 		s.AjaxErr("PoW 难度必须是 8-28 之间的整数")
 		return
 	}
-	changed := []string{"force_pow", "pow_bits"}
-	if err := settings.Save(map[string]string{
+	next := map[string]string{
 		"force_pow": strconv.FormatBool(enabled),
 		"pow_bits":  strconv.Itoa(bits),
-	}, nil); err != nil {
-		s.AjaxErr("保存 PoW 配置失败: " + err.Error())
-		return
 	}
-	s.auditMutation("security.pow.update", "nps.conf", 0, 0, "", nil, map[string]string{"changed": strconv.Itoa(len(changed))})
+	// The page always submits both fields, so "changed" must be derived from
+	// the effective values. Saving an untouched page used to write the table
+	// and record an audit row for no reason.
+	changed := make([]string, 0, len(next))
+	for _, key := range []string{"force_pow", "pow_bits"} {
+		if serverConfigEffectiveValue(key) != next[key] {
+			changed = append(changed, key)
+		}
+	}
+	if len(changed) > 0 {
+		if err := settings.Save(next, nil); err != nil {
+			s.AjaxErr("保存 PoW 配置失败: " + err.Error())
+			return
+		}
+		s.auditMutation("security.pow.update", "sqlite.settings", 0, 0, "", nil, map[string]string{"changed": strconv.Itoa(len(changed))})
+	}
+	message := "登录 PoW 配置已保存并立即生效"
+	if len(changed) == 0 {
+		message = "登录 PoW 配置未发生变化"
+	}
 	s.Data["json"] = s.withRequestMeta(map[string]interface{}{
-		"status": 1, "msg": "登录 PoW 配置已保存并立即生效", "changed": changed,
+		"status": 1, "msg": message, "changed": changed,
 	})
 	s.ServeJSON()
 }
