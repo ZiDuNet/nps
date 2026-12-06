@@ -1020,6 +1020,62 @@ func TestParseServerConfigUpdatesRejectsMissingDelta(t *testing.T) {
 	}
 }
 
+// A no-op save must not run relationship validation over fields the operator
+// never touched. Certificate settings are the easiest case to trip: a legacy
+// nps.conf may already contain an incomplete Bridge TLS pair, and saving the
+// certificate page without edits must stay a no-op instead of surfacing that
+// pre-existing problem as a save error.
+func TestParseServerConfigUpdatesNoOpSkipsRelationshipValidation(t *testing.T) {
+	keys := make([]string, 0)
+	for _, group := range certificateConfigGroups {
+		keys = append(keys, group.Keys...)
+	}
+	form := url.Values{"config_delta": {"1"}}
+	request := httptest.NewRequest("POST", "/global/certificate/config", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	updates, err := parseServerConfigUpdatesForKeys(request, "bridge_cert_file=conf/ssl/bridge.pem\n", keys)
+	if err != nil {
+		t.Fatalf("unchanged certificate page save must not fail: %v", err)
+	}
+	if len(updates) != 0 {
+		t.Fatalf("unchanged certificate page produced updates: %+v", updates)
+	}
+}
+
+func TestWriteServerConfigEmptyUpdatesLeavesFileUntouched(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "nps.conf")
+	original := "web_port=8081\ncustom_release_flag=kept\n"
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := writeServerConfig(path, nil)
+	if err != nil {
+		t.Fatalf("writeServerConfig(nil) error = %v", err)
+	}
+	if len(changed) != 0 {
+		t.Fatalf("empty update set reported changes: %v", changed)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != original {
+		t.Fatalf("no-op save rewrote the file: %q", string(data))
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.ModTime().Equal(stamp) {
+		t.Fatalf("no-op save touched the file mtime: %v", info.ModTime())
+	}
+}
+
 func TestParseGeneralServerConfigUpdatesIgnoresDedicatedPageSettingsAndRelationships(t *testing.T) {
 	defaults := serverConfigKeyValues(npsconf.ServerConfigDefaults)
 	form := url.Values{}

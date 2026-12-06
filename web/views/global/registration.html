@@ -230,6 +230,10 @@ $(function () {
                 payload.push({name: 'config_dirty', value: key});
             }
         });
+        if (!Object.keys(dirty).length) {
+            npsNotify('info', localText('配置未发生变化', 'No changes to save'));
+            return;
+        }
         payload.push({name: 'config_delta', value: '1'});
         var submit = form.find('button[type="submit"]').prop('disabled', true);
         $.ajax({

@@ -738,6 +738,10 @@ $(function () {
                 payload.push({name: 'config_dirty', value: key});
             }
         });
+        if (!Object.keys(dirty).length) {
+            npsNotify('info', localText('证书设置未发生变化', 'No certificate changes to save'));
+            return;
+        }
         payload.push({name: 'config_delta', value: '1'});
         setBusy(button, true, localText('保存中…', 'Saving…'));
         $.ajax({type: 'POST', url: '{{.web_base_url}}/global/certificate/config', data: payload, dataType: 'json'}).done(function (response) {

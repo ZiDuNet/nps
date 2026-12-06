@@ -1406,7 +1406,12 @@ func (s *GlobalController) SaveRegistration() {
 		s.AjaxErr("保存用户注册配置失败: " + err.Error())
 		return
 	}
-	s.auditMutation("global.registration_config.update", "sqlite.settings", 0, 0, "", nil, map[string]string{"changed": strconv.Itoa(len(changed))})
+	if changed == nil {
+		changed = []string{}
+	}
+	if len(changed) > 0 {
+		s.auditMutation("global.registration_config.update", "sqlite.settings", 0, 0, "", nil, map[string]string{"changed": strconv.Itoa(len(changed))})
+	}
 	hot, restartRequired := applySavedServerConfig(changed)
 	message := "用户注册配置已保存，需要重启 NPS 才会生效"
 	if len(changed) == 0 {
@@ -1456,6 +1461,14 @@ func parseServerConfigUpdatesWithValues(request *http.Request, current map[strin
 	dirtyKeys, err := requestedServerConfigDirtyKeys(request, keys)
 	if err != nil {
 		return nil, err
+	}
+	// Nothing changed in the form: the operator saved without editing, or
+	// reverted the edit before saving. That is a valid no-op, not a stale-page
+	// condition, and it must not run relationship validation over a page the
+	// operator never touched (an unrelated pre-existing invalid pair would
+	// otherwise make a plain save fail).
+	if len(dirtyKeys) == 0 {
+		return nil, nil
 	}
 	// Values consumed together must be validated and persisted as one update.
 	// A form that changes only the NTP port/interval would otherwise apply the
@@ -1957,7 +1970,12 @@ func (s *GlobalController) SaveConfig() {
 		s.AjaxErr("保存 nps.conf 失败: " + err.Error())
 		return
 	}
-	s.auditMutation("server_config.update", "nps.conf", 0, 0, "", nil, map[string]string{"changed": strconv.Itoa(len(changed))})
+	if changed == nil {
+		changed = []string{}
+	}
+	if len(changed) > 0 {
+		s.auditMutation("server_config.update", "nps.conf", 0, 0, "", nil, map[string]string{"changed": strconv.Itoa(len(changed))})
+	}
 	hot, restartRequired := applySavedServerConfig(changed)
 	message := "配置已保存，需要重启 NPS 才会生效"
 	if len(changed) == 0 {
@@ -2022,10 +2040,19 @@ func (s *GlobalController) SaveCertificateConfig() {
 		s.AjaxErr("保存证书配置失败: " + err.Error())
 		return
 	}
-	s.auditMutation("global.certificate_config.update", "nps.conf", 0, 0, "", nil, map[string]string{"changed": strconv.Itoa(len(changed))})
+	if changed == nil {
+		changed = []string{}
+	}
+	if len(changed) > 0 {
+		s.auditMutation("global.certificate_config.update", "nps.conf", 0, 0, "", nil, map[string]string{"changed": strconv.Itoa(len(changed))})
+	}
+	message := "证书设置已保存，需要重启 NPS 才会生效"
+	if len(changed) == 0 {
+		message = "证书设置未发生变化"
+	}
 	s.Data["json"] = s.withRequestMeta(map[string]interface{}{
 		"status":           1,
-		"msg":              "证书设置已保存，需要重启 NPS 才会生效",
+		"msg":              message,
 		"changed":          changed,
 		"restart_required": len(changed) > 0,
 	})
