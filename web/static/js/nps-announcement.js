@@ -314,14 +314,17 @@
         if (!modalEl || !window.bootstrap || !window.bootstrap.Modal) return;
         modal = new window.bootstrap.Modal(modalEl);
 
-        var close = modalEl.querySelector('[data-ann-close]');
-        if (close) close.addEventListener('click', function () {
-            // Closing is not an acknowledgement: the notice returns on the
-            // next sign-in and stays unread in the message center.
-            suppressThisLogin();
-            current = null;
-            queue = [];
-            modal.hide();
+        // Both the header × and the footer button carry data-ann-close; bind
+        // every one of them so either control actually closes the dialog.
+        Array.prototype.forEach.call(modalEl.querySelectorAll('[data-ann-close]'), function (close) {
+            close.addEventListener('click', function () {
+                // Closing is not an acknowledgement: the notice returns on the
+                // next sign-in and stays unread in the message center.
+                suppressThisLogin();
+                current = null;
+                queue = [];
+                modal.hide();
+            });
         });
         var ackButton = modalEl.querySelector('[data-ann-ack]');
         if (ackButton) ackButton.addEventListener('click', function () {
