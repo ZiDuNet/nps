@@ -669,6 +669,19 @@ func TestServerConfigSectionsExposeAllTemplateAndCompatibilityKeys(t *testing.T)
 			t.Fatalf("%s must render as a secret input, got type %q", key, fields[key].Type)
 		}
 	}
+	// These keys contain "vkey"/"secret" but are ordinary switches. Rendering
+	// them as password inputs left an empty field that could not be toggled.
+	for _, key := range []string{"allow_user_vkey_login", "allow_secret_link", "allow_secret_local"} {
+		if fields[key].Type != "bool" || fields[key].Sensitive {
+			t.Fatalf("%s must stay a boolean switch: %+v", key, fields[key])
+		}
+	}
+	if fields["deploy_code_enabled"].Value != "false" {
+		t.Fatalf("an absent optional switch should render as off, got %q", fields["deploy_code_enabled"].Value)
+	}
+	if fields["public_vkey"].Type != "secret" || !fields["public_vkey"].Sensitive {
+		t.Fatalf("public_vkey must remain a secret: %+v", fields["public_vkey"])
+	}
 	if first := sections[0].Fields[0].Key; first != "http_proxy_ip" {
 		t.Fatalf("HTTP settings should put http_proxy_ip first, got %q", first)
 	}

@@ -870,7 +870,12 @@ func serverConfigMetaFor(key, defaultValue string) serverConfigMeta {
 		if meta.Type == "" {
 			meta.Type = inferServerConfigType(key, defaultValue)
 		}
-		if meta.Sensitive || serverConfigSensitive(key) {
+		// A boolean can never be a secret: keys such as
+		// "allow_user_vkey_login" and "allow_secret_link" contain the words
+		// "vkey"/"secret" but are plain on/off switches. Rendering them as
+		// password boxes made the switches impossible to operate from the
+		// panel and showed an empty, misleading field.
+		if meta.Type != "bool" && (meta.Sensitive || serverConfigSensitive(key)) {
 			meta.Sensitive = true
 			meta.Type = "secret"
 		}
@@ -1014,6 +1019,15 @@ func serverConfigSectionGroups(content string) ([]serverConfigSectionView, []ser
 		}
 		if meta.Type == "bool" {
 			value = strings.ToLower(strings.TrimSpace(value))
+			// An optional switch that has never been written falls back to an
+			// empty template value. Leaving it empty would render a blank
+			// <select> with no selected option, so both the reader and the
+			// submitter lose track of the current state. Show the safe default
+			// (off) instead; the "enabled" checkbox still records whether the
+			// key is actually written to the configuration.
+			if value != "true" && value != "false" {
+				value = "false"
+			}
 		}
 		field := serverConfigFieldView{
 			Key: key, Label: meta.Label, Category: meta.Category, Description: meta.Description,
