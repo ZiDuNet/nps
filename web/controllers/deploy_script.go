@@ -119,7 +119,7 @@ install_binary() {
 
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
   info "检测到 systemd，注册系统服务 $SERVICE_NAME"
-  "$TMP_DIR/npc" install $RUN_ARGS -service_name="$SERVICE_NAME" -log=file -log_path="$LOG_PATH" >/dev/null 2>&1 || true
+  "$TMP_DIR/npc" -service_name="$SERVICE_NAME" install $RUN_ARGS -log=file -log_path="$LOG_PATH" >/dev/null 2>&1 || true
   if [ ! -f "/etc/systemd/system/$SERVICE_NAME.service" ] && [ ! -f "/lib/systemd/system/$SERVICE_NAME.service" ] && [ ! -f "/usr/lib/systemd/system/$SERVICE_NAME.service" ]; then
     fail "systemd 服务注册失败，请检查权限或手动安装"
   fi
