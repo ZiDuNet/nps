@@ -170,6 +170,65 @@ func TestFindNpcCommandAfterFlags(t *testing.T) {
 	}
 }
 
+func TestServiceNameArgumentReadsFlagsAfterSubcommand(t *testing.T) {
+	tests := []struct {
+		name  string
+		args  []string
+		want  string
+		found bool
+	}{
+		{
+			name:  "after install",
+			args:  []string{"install", "-server=1.2.3.4:8024", "-service_name=npc-74"},
+			want:  "npc-74",
+			found: true,
+		},
+		{
+			name:  "before install",
+			args:  []string{"-service_name=npc-75", "install"},
+			want:  "npc-75",
+			found: true,
+		},
+		{
+			name:  "separate value",
+			args:  []string{"install", "-service_name", "npc-76"},
+			want:  "npc-76",
+			found: true,
+		},
+		{
+			name:  "double dash",
+			args:  []string{"install", "--service_name=npc-77"},
+			want:  "npc-77",
+			found: true,
+		},
+		{
+			name: "absent",
+			args: []string{"install", "-server=1.2.3.4:8024"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, found := serviceNameArgument(tt.args)
+			if got != tt.want || found != tt.found {
+				t.Fatalf("serviceNameArgument(%v) = (%q, %t), want (%q, %t)", tt.args, got, found, tt.want, tt.found)
+			}
+		})
+	}
+}
+
+func TestValidServiceNameRejectsPathAndUnitMetacharacters(t *testing.T) {
+	for _, name := range []string{"Npc", "npc-74", "nps-client-abc123", "npc_1.2@host"} {
+		if !validServiceName(name) {
+			t.Fatalf("validServiceName(%q) = false, want true", name)
+		}
+	}
+	for _, name := range []string{"", ".", "..", "npc 74", "npc/74", `npc\74`, "npc:74", "npc;rm -rf /"} {
+		if validServiceName(name) {
+			t.Fatalf("validServiceName(%q) = true, want false", name)
+		}
+	}
+}
+
 func TestRemoteUpdateServiceNamePrefersInstalledDefaultService(t *testing.T) {
 	tests := []struct {
 		name                    string

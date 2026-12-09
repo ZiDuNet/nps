@@ -160,12 +160,17 @@ curl -fsSL https://nps.example.com/deploy/npsd_xxxxxxxx.sh | sudo bash
 创建部署码时可以设置客户端备注、有效期和使用次数上限（`0` 为不限）。
 部署成功后新建客户端的名称带 `🔴` 前缀并同时保留备注与主机名：填了备注为
 `🔴备注_主机名`，未填备注为 `🔴主机名`，便于在客户端列表里一眼认出自动部署的机器。
+备注超过 64 字符时先压缩备注，主机名始终保留。
 执行脚本的机器会自动上报主机名，脚本按 `uname -m` 选择 amd64、arm64、armv7、
 armv6、armv5、386、mips 等对应 Release 资产；GitHub 不可达时自动尝试国内镜像，
 也可以用 `NPS_NPC_URL` 指定二进制地址。
 
 服务安装按 systemd → OpenWrt procd → OpenRC → sysv / nohup 依次降级，
 服务名为 `npc-<客户端ID>`，因此同一台机器可以并存多个不同 VKey 的实例。
+systemd 环境下脚本会校验 unit 文件与 `systemctl is-active`，失败时打印安装日志并
+提示 `journalctl -u npc-<客户端ID> -n 50`；检测到旧版脚本遗留的 `Npc.service` 时
+会提示 `systemctl disable --now Npc` 后删除。1.1.61 之前的脚本会忽略
+`-service_name`，把服务固定注册成 `Npc.service`。
 日志位于 `/var/log/npc-<客户端ID>.log`；systemd 环境还可用
 `journalctl -u npc-<客户端ID>` 查看。
 

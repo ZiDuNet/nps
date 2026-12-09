@@ -24,6 +24,9 @@ func TestRenderDeployScriptReplacesPlaceholders(t *testing.T) {
 		`systemctl`,
 		`rc-service`,
 		`procd`,
+		`-service_name="$SERVICE_NAME"`,
+		`systemctl is-active`,
+		`install.log`,
 	} {
 		if !strings.Contains(script, marker) {
 			t.Fatalf("deploy script misses %q", marker)
@@ -72,6 +75,7 @@ func TestDeployHandlerServesScriptAndClaimsClient(t *testing.T) {
 	}
 	code := &file.DeployCode{
 		UserId:    5,
+		Remark:    "办公室",
 		CodeHash:  file.HashDeployCode(plain),
 		MaxUses:   1,
 		CreatedAt: time.Now().Format("2006-01-02 15:04:05"),
@@ -119,7 +123,7 @@ func TestDeployHandlerServesScriptAndClaimsClient(t *testing.T) {
 	client.RLock()
 	remark, owner, vkey := client.Remark, client.UserId, client.VerifyKey
 	client.RUnlock()
-	if remark != "🔴edge-01" || owner != 5 || vkey != claim.VKey {
+	if remark != "🔴办公室_edge-01" || owner != 5 || vkey != claim.VKey {
 		t.Fatalf("claimed client mismatch: remark=%q owner=%d vkey=%q", remark, owner, vkey)
 	}
 
@@ -144,6 +148,7 @@ func TestDeployCodeRemarkCombinesRemarkAndHostname(t *testing.T) {
 		{"remark only", "办公室", "", "🔴办公室"},
 		{"neither", "", "", "🔴自动部署客户端"},
 		{"hostname sanitized", "", "  edge\t01 ", "🔴edge 01"},
+		{"long remark keeps hostname", strings.Repeat("办", deployCodeMaxRemarkRunes), "edge-01", "🔴" + strings.Repeat("办", deployCodeMaxRemarkRunes-2-len("edge-01")) + "_edge-01"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -119,12 +119,24 @@ install_binary() {
 
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
   info "检测到 systemd，注册系统服务 $SERVICE_NAME"
-  "$TMP_DIR/npc" install $RUN_ARGS -service_name="$SERVICE_NAME" -log=file -log_path="$LOG_PATH" >/dev/null 2>&1 || true
+  "$TMP_DIR/npc" install $RUN_ARGS -service_name="$SERVICE_NAME" -log=file -log_path="$LOG_PATH" >"$TMP_DIR/install.log" 2>&1 || true
   if [ ! -f "/etc/systemd/system/$SERVICE_NAME.service" ] && [ ! -f "/lib/systemd/system/$SERVICE_NAME.service" ] && [ ! -f "/usr/lib/systemd/system/$SERVICE_NAME.service" ]; then
+    cat "$TMP_DIR/install.log" >&2 2>/dev/null || true
     fail "systemd 服务注册失败，请检查权限或手动安装"
   fi
+  if [ "$SERVICE_NAME" != "Npc" ] && [ -f /etc/systemd/system/Npc.service ]; then
+    warn "检测到旧版脚本遗留的 Npc.service（1.1.60 及更早版本会忽略 -service_name）。"
+    warn "若它仍在运行同一 VKey，请执行：systemctl disable --now Npc && rm -f /etc/systemd/system/Npc.service"
+  fi
   systemctl enable "$SERVICE_NAME" >/dev/null 2>&1 || true
-  systemctl restart "$SERVICE_NAME" || fail "启动 $SERVICE_NAME 失败，请运行 journalctl -u $SERVICE_NAME 查看原因"
+  systemctl restart "$SERVICE_NAME" || fail "启动 $SERVICE_NAME 失败，请运行 journalctl -u $SERVICE_NAME -n 50 查看原因"
+  SERVICE_STATE=""
+  for _ in 1 2 3 4 5; do
+    SERVICE_STATE="$(systemctl is-active "$SERVICE_NAME" 2>/dev/null || true)"
+    [ "$SERVICE_STATE" = "active" ] && break
+    sleep 1
+  done
+  [ "$SERVICE_STATE" = "active" ] || fail "服务 $SERVICE_NAME 当前状态为 ${SERVICE_STATE:-unknown}，请运行 journalctl -u $SERVICE_NAME -n 50 查看原因"
 elif [ -f /etc/openwrt_release ] || [ -x /sbin/procd ]; then
   info "检测到 OpenWrt procd，写入 /etc/init.d/$SERVICE_NAME"
   install_binary

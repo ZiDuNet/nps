@@ -1,4 +1,4 @@
-﻿# NPS <sub>v1.1.60</sub>
+﻿# NPS <sub>v1.1.61</sub>
 
 [![](https://img.shields.io/github/v/release/ZiDuNet/nps.svg)](https://github.com/ZiDuNet/nps/releases)
 [![](https://img.shields.io/github/stars/ZiDuNet/nps.svg)](https://github.com/ZiDuNet/nps/stargazers)
@@ -219,9 +219,9 @@ docker-compose up -d
 
 ### 近期更新
 
+- **v1.1.61** (2026-12-09) - 修复一键部署：`npc install ... -service_name=npc-<id>` 的服务名此前会被 Go 的 flag 解析忽略，unit 固定为 `Npc.service`，同机部署第二个客户端会覆盖第一个；现在客户端会补扫原始参数并校验服务名，脚本安装后校验 unit 与 `systemctl is-active`，发现遗留 `Npc.service` 时提示清理。自动部署创建的客户端备注始终保留主机名：有备注为 `🔴备注_主机名`，无备注为 `🔴主机名`，备注过长时先压缩备注。Bridge、`/api/v1`、MCP、CLI、Skill 与 SQLite schema 均不变。详见[升级说明](docs/upgrade-1.1.61.md)。
 - **v1.1.60** (2026-12-07) - 新增管理员公告与顶部消息中心：管理员在「系统 → 公告」用列表 + 模态框发布通知，支持置顶、生效区间、按用户定向、中英双语和 Markdown；用户登录后按队列弹窗，「关闭」只抑制本次登录，「已阅读」写入服务端。导航栏铃铛显示未读角标，面板分「未读 / 历史」，已读公告永久保留可回看，仪表盘不再显示公告卡片。同时修复参数页一组问题：用户注册页保存时报 `localText` 未定义、下拉框与密码字段改动不被识别而误报「配置未发生变化」、服务端配置页把 `allow_user_vkey_login` 等布尔项误渲染成空密码框且未写入项显示空白。服务端配置、证书与 PoW 页在无改动时保存改为返回「未发生变化」的空操作，不写库、不写审计。Bridge 协议、NPC、`/api/v1`、MCP、CLI、Skill 与 SQLite schema 均不变。详见[升级说明](docs/upgrade-1.1.60.md)。
 - **v1.1.59** (2026-12-04) - 文件访问版本的界面与文档修复：文件访问列表页的说明横幅改为独立一行，不再挤压表格，`alert-info` 跟随主题配色，暗色模式下文字可读；客户端列表「添加时间」显示完整年月日时分，列宽收窄到内容宽度；版本标签改为轻量文本，检查更新图标仅在悬浮时显示。文档明确文件访问的访问认证与权限保存在服务端 SQLite 的隧道记录中并随 `FILE_TASKS` 下发，`npc.conf` 的 `auth` / `allow_*` 只用于纯客户端侧发布。Bridge、NPC 协议、`/api/v1`、MCP、CLI、Skill 与 SQLite schema 均不变。详见[升级说明](docs/upgrade-1.1.59.md)。
-- **v1.1.58** (2026-12-04) - 重做文件访问：可以直接在 Web 面板发布客户端目录，通过新增控制消息 `FILE_TASKS` 下发，NPC 即时启动、重启或停止监听（需开启配置下发且 NPC ≥ 1.1.58，旧客户端继续使用 `npc.conf`）。自带浏览页新增面包屑、排序、搜索、大小与修改时间列和单目录 5000 项上限，并支持可选 Basic 认证与按目录配置查看/上传/删除/重命名权限（默认只读）。写操作要求页面签发的 CSRF 令牌，路径统一规范化并限制在根目录内，拒绝越界、反斜杠、空字节和指向根目录外的符号链接。另新增客户端批量删除、客户端添加时间与离线时间、用户注册时间列，以及自动部署客户端的 `🔴` 前缀命名。Bridge、既有 NPC 消息、`/api/v1` 字段和 SQLite schema 均兼容。详见[升级说明](docs/upgrade-1.1.58.md)。
 
 更早的版本见 [CHANGELOG.md](CHANGELOG.md)，各版本的升级步骤与影响面见[升级说明总览](docs/upgrade/index.md)。
 

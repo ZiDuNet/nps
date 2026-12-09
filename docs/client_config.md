@@ -87,7 +87,7 @@ npc.exe -server=<服务器IP>:8024 -vkey=<VerifyKey>
 | `-vkey` | 客户端连接密钥，多个用英文逗号分隔 | 空 |
 | `-config` | 配置文件路径 | 默认配置路径 |
 | `-time` | 执行 `npc register` 时请求的临时 IP 登记时长，单位小时 | `2` |
-| `-service_name` | 通过 `install` 注册的系统服务名；交互菜单创建的独立服务不使用这一默认名 | `Npc` |
+| `-service_name` | 通过 `install` 注册的系统服务名，可写在子命令之后（如 `npc install ... -service_name=npc-74`）；只允许字母、数字与 `- _ . @`，最长 64 字符；交互菜单创建的独立服务不使用这一默认名 | `Npc` |
 | `-type` | Bridge 类型，`tcp`、`kcp`、`ws`、`wss` 或 `quic`；`tls` 等价于 TCP 并启用 TLS | `tcp` |
 | `-bridge_path` | WS/WSS Bridge URL 路径，需与服务端配置相同 | `/ws` |
 | `-quic_alpn` | QUIC Bridge 的 ALPN，需与服务端配置相同 | `nps` |

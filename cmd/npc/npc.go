@@ -119,11 +119,61 @@ func findNpcCommand(args []string) (string, int) {
 	return "", -1
 }
 
+// serviceNameArgument scans the raw arguments for -service_name. The flag
+// package stops parsing at the first non-flag argument, so a value placed
+// after a subcommand such as "install" is never parsed. The deployment script
+// relies on `npc install ... -service_name=npc-<id>`, therefore the value has
+// to be picked up from the raw arguments as well.
+func serviceNameArgument(args []string) (string, bool) {
+	name, found := "", false
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		switch {
+		case arg == "-service_name" || arg == "--service_name":
+			if index+1 < len(args) {
+				name, found = args[index+1], true
+				index++
+			}
+		case strings.HasPrefix(arg, "-service_name="), strings.HasPrefix(arg, "--service_name="):
+			if _, value, ok := strings.Cut(arg, "="); ok {
+				name, found = value, true
+			}
+		}
+	}
+	return name, found
+}
+
+// validServiceName keeps the value usable as a systemd unit, launchd label or
+// Windows service name; the name is also part of the unit file path.
+func validServiceName(name string) bool {
+	if name == "" || len(name) > 64 || name == "." || name == ".." {
+		return false
+	}
+	for _, char := range name {
+		switch {
+		case char >= 'a' && char <= 'z',
+			char >= 'A' && char <= 'Z',
+			char >= '0' && char <= '9',
+			char == '-', char == '_', char == '.', char == '@':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func main() {
 	if plan := install.UpdatePlanArgument(os.Args[1:]); plan != "" {
 		os.Exit(install.RunUpdateHelper(plan))
 	}
 	flag.Parse()
+	if name, ok := serviceNameArgument(os.Args[1:]); ok {
+		if !validServiceName(name) {
+			fmt.Fprintln(os.Stderr, "无效的服务名：", name)
+			os.Exit(1)
+		}
+		*serviceName = name
+	}
 	logs.Reset()
 	logs.EnableFuncCallDepth(true)
 	logs.SetLogFuncCallDepth(3)

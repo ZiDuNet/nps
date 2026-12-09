@@ -596,18 +596,38 @@ func deployCodeRemark(code *file.DeployCode, hostname string) string {
 	// is traceable back to the code that created it and to the box it runs on:
 	// "🔴remark_hostname" with a remark, otherwise "🔴hostname". The marker
 	// makes auto-deployed clients easy to spot in the list.
-	name := remark
+	const marker = "🔴"
+	limit := deployCodeMaxRemarkRunes - len([]rune(marker))
+	if limit < 0 {
+		limit = 0
+	}
+	// Reserve the hostname budget first so a long remark can never truncate the
+	// hostname away; the hostname is what identifies the machine.
+	host = truncateDeployRunes(host, limit)
+	name := host
 	if host != "" {
-		if name != "" {
-			name += "_" + host
-		} else {
-			name = host
+		remark = truncateDeployRunes(remark, limit-len([]rune(host))-1)
+		if remark != "" {
+			name = remark + "_" + host
 		}
+	} else {
+		name = truncateDeployRunes(remark, limit)
 	}
 	if name == "" {
 		name = "自动部署客户端"
 	}
-	return sanitizeDeployRemark("🔴" + name)
+	return sanitizeDeployRemark(marker + name)
+}
+
+func truncateDeployRunes(value string, limit int) string {
+	if limit <= 0 {
+		return ""
+	}
+	runes := []rune(value)
+	if len(runes) <= limit {
+		return value
+	}
+	return string(runes[:limit])
 }
 
 // pickDeployEndpoint prefers a plain TCP bridge listener because the generated
